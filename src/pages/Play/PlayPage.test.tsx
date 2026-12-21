@@ -69,6 +69,21 @@ describe('página do tabuleiro (integração)', () => {
     expect(screen.getByRole('button', { name: 'Brancas: e4' })).toBeInTheDocument();
   });
 
+  it('mantém o feedback da última jogada do utilizador depois da resposta do adversário', async () => {
+    renderPlay();
+    await screen.findByText('Vez das brancas');
+
+    clickSquare('e2');
+    clickSquare('e4');
+    expect(await screen.findByText('A tua jogada: e4')).toBeInTheDocument();
+
+    clickSquare('e7');
+    clickSquare('e5');
+    expect(await screen.findByRole('button', { name: 'Pretas: e5' })).toBeInTheDocument();
+    expect(screen.getByText('A tua jogada: e4')).toBeInTheDocument();
+    expect(screen.queryByText('A tua jogada: e5')).not.toBeInTheDocument();
+  });
+
   it('desfaz, navega no histórico e inicia nova partida com confirmação', async () => {
     renderPlay();
     await screen.findByText('Vez das brancas');

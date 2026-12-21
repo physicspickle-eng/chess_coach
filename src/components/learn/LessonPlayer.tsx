@@ -4,7 +4,7 @@ import type { Arrow } from 'react-chessboard';
 import { ArrowLeft, ArrowRight, Check, Eye, Lightbulb, Pause, Play as PlayIcon, RotateCcw, X } from 'lucide-react';
 import { ChessBoardView } from '../chessboard/ChessBoardView';
 import { PhaseBadge } from '../common/PhaseBadge';
-import { TeachingMessageView } from '../coach/TeachingMessageView';
+import { CoachBubble, TeachingMessageView } from '../coach/TeachingMessageView';
 import { legalTargetSquares } from '../../chess/rules/chessGame';
 import type { Lesson } from '../../repertoire/types';
 import type { CourseId } from '../../repertoire/courses';
@@ -689,59 +689,66 @@ export function LessonPlayer({
 
           <aside className="space-y-4 lg:col-span-5" aria-label="Mesa do treinador">
             <section className="card card-pad" aria-labelledby="coach-desk-title">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="eyebrow">Mesa do treinador</p>
-                  <h3 id="coach-desk-title" className="mt-1.5 text-base font-semibold text-ink">
-                    {practice ? `Encontra a melhor jogada das ${sideLabel}` : 'Objetivo desta posição'}
-                  </h3>
-                </div>
-                {message?.repertoireStatusLabel && message.isUserMove && (
-                  <PhaseBadge
-                    phase={message.repertoireStatusLabel}
-                    tone={message.deviation?.detected ? 'warn' : 'positive'}
-                  >
-                    {message.repertoireStatusLabel}
-                  </PhaseBadge>
-                )}
+              <div>
+                <p className="eyebrow">Mesa do treinador</p>
+                <h3 id="coach-desk-title" className="mt-1.5 text-base font-semibold text-ink">
+                  {practice ? `Encontra a melhor jogada das ${sideLabel}` : 'Objetivo desta posição'}
+                </h3>
               </div>
 
               {!message && !analyzing && (
-                <p className="mt-2 font-serif text-[15px] leading-relaxed text-ink-muted italic">
-                  {practice
-                    ? 'Sem indicação direta do objetivo. Usa a pista só se precisares.'
-                    : step.prompt}
-                </p>
+                <div className="mt-4">
+                  <CoachBubble tone="quiet">
+                    <p className="font-serif text-[15px] leading-relaxed text-ink-muted italic">
+                      {practice
+                        ? 'Sem indicação direta do objetivo. Usa a pista só se precisares.'
+                        : step.prompt}
+                    </p>
+                  </CoachBubble>
+                </div>
               )}
 
               {analyzing && (
-                <div className="mt-4 space-y-2" role="status">
-                  <div className="skeleton h-3.5 w-2/3" />
-                  <div className="skeleton h-3 w-full" />
-                  <p className="pt-1 text-xs text-ink-faint">A analisar a tua jogada…</p>
+                <div className="mt-4">
+                  <CoachBubble tone="quiet">
+                    <div className="space-y-2" role="status">
+                      <div className="skeleton h-3.5 w-2/3" />
+                      <div className="skeleton h-3 w-full" />
+                      <p className="pt-1 text-ink-faint">A analisar a tua jogada…</p>
+                    </div>
+                  </CoachBubble>
                 </div>
               )}
 
               {showRecommended && edge && !message && (
-                <div className="mt-3 rounded-xl border border-sage/25 bg-sage/10 px-3 py-2.5 text-xs leading-relaxed">
-                  <p className="font-medium text-sage">Voltámos à posição estudada.</p>
-                  <p className="mt-1 text-ink-muted">
-                    Jogada recomendada do repertório:{' '}
-                    <span className="font-mono font-semibold text-ink">{edge.san}</span>. {nodeForFen(tree, step.fen)?.plan ?? edge.note}
-                  </p>
-                  <p className="mt-1 text-ink-faint">Joga esta jogada no tabuleiro. O treinador explica-a quando a fizeres.</p>
+                <div className="mt-4">
+                  <CoachBubble tone="sage">
+                    <p className="font-medium text-sage">Voltámos à posição estudada.</p>
+                    <p className="mt-1 text-ink-muted">
+                      Jogada recomendada do repertório:{' '}
+                      <span className="rounded-md border border-sage/25 bg-sage/15 px-1.5 py-0.5 font-mono font-semibold text-ink">
+                        {edge.san}
+                      </span>
+                      . {nodeForFen(tree, step.fen)?.plan ?? edge.note}
+                    </p>
+                    <p className="mt-1 text-ink-faint">
+                      Joga esta jogada no tabuleiro. O treinador explica-a quando a fizeres.
+                    </p>
+                  </CoachBubble>
                 </div>
               )}
 
               {message && (
-                <TeachingMessageView
-                  message={message}
-                  level={level}
-                  onLevelChange={setLevel}
-                  showDeviationActions={!exploring}
-                  onReturn={handleReturnToRepertoire}
-                  onExplore={handleExploreAlternative}
-                />
+                <div className="mt-4">
+                  <TeachingMessageView
+                    message={message}
+                    level={level}
+                    onLevelChange={setLevel}
+                    showDeviationActions={!exploring}
+                    onReturn={handleReturnToRepertoire}
+                    onExplore={handleExploreAlternative}
+                  />
+                </div>
               )}
 
               {!message && !analyzing && (

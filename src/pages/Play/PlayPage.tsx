@@ -96,8 +96,7 @@ export function PlayPage() {
     memory: coachMemory,
   });
 
-  const activeReturnHint =
-    returnHint && positionKey(fen) === returnHint.positionKey && !coach.message ? returnHint : null;
+  const activeReturnHint = returnHint && positionKey(fen) === returnHint.positionKey ? returnHint : null;
 
   // Guarda na memória local apenas evidência real: desvios e jogadas mal avaliadas.
   useEffect(() => {
@@ -107,10 +106,10 @@ export function PlayPage() {
     const hasDeviation = Boolean(message.deviation?.detected && message.deviation.expectedSan);
     const badMove = quality === 'mistake' || quality === 'blunder' || quality === 'inaccuracy';
     if (!hasDeviation && !badMove) return;
-    const recordKey = `${state.moves.length}:${coach.moveNumber}:${message.san}`;
+    const recordKey = `${message.courseId}:${coach.moveNumber}:${message.san}`;
     if (recordedRef.current === recordKey) return;
     recordedRef.current = recordKey;
-    const nodeKey = `${message.courseId}:${state.moves.length}:${message.from}`;
+    const nodeKey = `${message.courseId}:${coach.moveNumber}:${message.from}`;
     void updateCoachMemory((memory) => {
         let next = memory;
         if (hasDeviation && message.deviation?.expectedSan) {
@@ -124,7 +123,7 @@ export function PlayPage() {
       .catch(() => {
         // Sem armazenamento disponível neste ambiente.
       });
-  }, [coach.message, coach.isUserMove, coach.moveNumber, updateCoachMemory, state.moves.length]);
+  }, [coach.message, coach.isUserMove, coach.moveNumber, updateCoachMemory]);
 
   const arrows = useMemo<Arrow[]>(() => {
     if (!showArrows) return [];
@@ -132,7 +131,8 @@ export function PlayPage() {
     if (activeReturnHint) {
       list.push({ startSquare: activeReturnHint.from, endSquare: activeReturnHint.to, color: ANALYSIS_COLORS.playedBest });
     }
-    if (!coach.message) return list;
+    // As setas da mensagem só fazem sentido na posição que essa mensagem analisa.
+    if (!coach.message || coach.moveNumber !== state.viewIndex) return list;
     const colorFor = (kind: TeachingArrow['kind']) => {
       if (kind === 'better') return ANALYSIS_COLORS.betterMove;
       if (kind === 'repertoire') return ANALYSIS_COLORS.playedBest;
@@ -155,7 +155,7 @@ export function PlayPage() {
       });
     }
     return list;
-  }, [activeReturnHint, coach.message, showArrows]);
+  }, [activeReturnHint, coach.message, coach.moveNumber, showArrows, state.viewIndex]);
 
   const names = useMemo(() => playerNames(state), [state]);
   const pgn = useMemo(
@@ -190,6 +190,14 @@ export function PlayPage() {
   const handleFlip = useCallback(() => {
     setOrientation((current) => (current === 'w' ? 'b' : 'w'));
   }, []);
+
+  const handleBoardMove = useCallback(
+    (from: string, to: string): boolean => {
+      setReturnHint(null);
+      return move(from, to);
+    },
+    [move],
+  );
 
   const handleReturnToRepertoire = useCallback(() => {
     setExploredAt(null);
@@ -337,7 +345,7 @@ export function PlayPage() {
                   showCoordinates={settings.showCoordinates}
                   showAnimations={settings.showAnimations}
                   onSquareClick={selectSquare}
-                  onMove={move}
+                  onMove={handleBoardMove}
                   arrows={arrows}
                 />
 

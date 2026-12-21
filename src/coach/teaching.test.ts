@@ -130,7 +130,7 @@ describe('TEST 2 — sai da linha London System', () => {
     expect(message!.deviation?.canReturn).toBe(true);
     expect(message!.deviation?.expectedMove).toMatchObject({ san: 'Bf4', from: 'c1', to: 'f4' });
     expect(message!.deviation?.explorationNote).toContain('explorar fora do repertório');
-    expect(message!.followUp).toBe('wait-for-user');
+    expect(message!.deviation?.expectedNote).toContain('Bispo');
     // A qualidade fica "interessante" (jogável), não erro automático.
     expect(message!.quality).toBe('interesting');
   });

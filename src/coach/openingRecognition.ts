@@ -145,7 +145,3 @@ export function trackRepertoire(params: {
   };
 }
 
-/** Reconhece apenas uma posição, sem histórico. */
-export function recognizePosition(courseId: CourseId, fen: string): RepertoireRecognition {
-  return trackRepertoire({ courseId, startFen: fen, moves: [] });
-}

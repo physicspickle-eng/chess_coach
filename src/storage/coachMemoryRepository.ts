@@ -96,11 +96,6 @@ export async function updateCoachMemory(update: (memory: CoachMemory) => CoachMe
   return next;
 }
 
-export async function clearCoachMemory(): Promise<void> {
-  const db = await getDb();
-  await db.delete('kv', MEMORY_KEY);
-}
-
 // ---- Redutores puros (testáveis sem IndexedDB) ----
 
 export function recordCourseStudied(

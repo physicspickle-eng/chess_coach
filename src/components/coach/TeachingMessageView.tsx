@@ -1,7 +1,8 @@
-import { AlertTriangle, ArrowRight, Check, RotateCcw, ShieldAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { AlertTriangle, ArrowRight, GraduationCap, RotateCcw, ShieldAlert } from 'lucide-react';
 import type { ExplanationLevel, TeachingMessage, TeachingQuality } from '../../coach/teaching';
 
-const QUALITY_BORDER: Record<TeachingQuality, string> = {
+const QUALITY_ACCENT: Record<TeachingQuality, string> = {
   excellent: 'border-l-positive',
   good: 'border-l-sage',
   interesting: 'border-l-info',
@@ -16,6 +17,69 @@ export const EXPLANATION_LEVELS: { id: ExplanationLevel; label: string }[] = [
   { id: 'deep', label: 'Análise profunda' },
 ];
 
+export type BubbleTone = 'sage' | 'info' | 'warn' | 'quiet';
+
+const TONE_BUBBLE: Record<BubbleTone, string> = {
+  sage: 'border-sage/25 bg-sage/10',
+  info: 'border-info/25 bg-info-soft',
+  warn: 'border-warn/25 bg-warn-soft',
+  quiet: 'border-line bg-surface-2/80',
+};
+
+/** Avatar do treinador usado nos balões de mensagem. */
+export function CoachAvatar({ tone = 'sage' }: { tone?: BubbleTone }) {
+  const toneClass =
+    tone === 'warn'
+      ? 'border-warn/30 bg-warn-soft text-warn'
+      : tone === 'info'
+        ? 'border-info/25 bg-info-soft text-info'
+        : tone === 'quiet'
+          ? 'border-line bg-surface-3/60 text-ink-muted'
+          : 'border-sage/30 bg-sage/10 text-sage';
+  return (
+    <span
+      aria-hidden="true"
+      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border shadow-card ${toneClass}`}
+    >
+      <GraduationCap className="h-4 w-4" />
+    </span>
+  );
+}
+
+/** Balão simples do treinador para avisos e notas. */
+export function CoachBubble({
+  children,
+  tone = 'quiet',
+  className = '',
+}: {
+  children: ReactNode;
+  tone?: BubbleTone;
+  className?: string;
+}) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <CoachAvatar tone={tone} />
+      <div
+        className={`min-w-0 flex-1 rounded-2xl rounded-tl-md border px-4 py-3 text-xs leading-relaxed shadow-card ${TONE_BUBBLE[tone]} ${className}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Bolha pequena do utilizador (jogada feita no tabuleiro). */
+export function UserMoveBubble({ san }: { san: string }) {
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <span className="text-[10px] font-semibold tracking-[0.14em] text-ink-faint uppercase">Tu</span>
+      <span className="rounded-2xl rounded-br-md border border-sage/25 bg-sage/10 px-3 py-1.5 font-mono text-sm font-semibold text-ink shadow-card">
+        {san}
+      </span>
+    </div>
+  );
+}
+
 type TeachingMessageViewProps = {
   message: TeachingMessage;
   level: ExplanationLevel;
@@ -24,9 +88,11 @@ type TeachingMessageViewProps = {
   showDeviationActions?: boolean;
   onReturn?: () => void;
   onExplore?: () => void;
+  /** Versão curta (só a mensagem rápida), usada nos avisos do adversário. */
+  compact?: boolean;
 };
 
-/** Painel pedagógico contextual: explica a jogada do utilizador, não a do adversário. */
+/** Conversa do treinador em balões: explica a jogada do utilizador, não a do adversário. */
 export function TeachingMessageView({
   message,
   level,
@@ -34,6 +100,7 @@ export function TeachingMessageView({
   showDeviationActions = false,
   onReturn,
   onExplore,
+  compact = false,
 }: TeachingMessageViewProps) {
   const badgeLabel = message.qualityLabel ?? message.repertoireStatusLabel;
   const deviation = message.deviation;
@@ -47,165 +114,191 @@ export function TeachingMessageView({
     : deviation?.detected
       ? 'border-warn/25 bg-warn-soft text-warn'
       : 'border-info/25 bg-info-soft text-info';
+  const accent = message.quality
+    ? QUALITY_ACCENT[message.quality]
+    : deviation?.detected
+      ? 'border-l-warn'
+      : message.isUserMove
+        ? 'border-l-sage'
+        : 'border-l-info';
+  const tone: BubbleTone = message.quality
+    ? message.quality === 'excellent' || message.quality === 'good'
+      ? 'sage'
+      : message.quality === 'interesting'
+        ? 'info'
+        : 'warn'
+    : deviation?.detected
+      ? 'warn'
+      : message.isUserMove
+        ? 'sage'
+        : 'info';
 
   return (
-    <div
-      className={`mt-3 space-y-3 border-l-2 pl-4 ${
-        message.quality
-          ? QUALITY_BORDER[message.quality]
-          : deviation?.detected
-            ? 'border-l-warn'
-            : message.isUserMove
-              ? 'border-l-sage'
-              : 'border-l-info'
-      }`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">
-          {message.title}
-        </p>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {badgeLabel && (
-            <span className={`chip ${badgeClass}`}>{badgeLabel}</span>
-          )}
-          {message.isUserMove && message.exploring && (
-            <span className="chip border-info/25 bg-info-soft text-info">Fora do repertório</span>
-          )}
-          {message.isUserMove && (
-            <span
-              className={`chip ${
-                message.verified
-                  ? 'border-positive/25 bg-positive-soft text-positive'
-                  : 'border-line bg-surface-3/50 text-ink-muted'
-              }`}
-              title={
-                message.verified
-                  ? 'Classificação verificada pelo Stockfish neste dispositivo.'
-                  : 'Orientação estratégica do repertório. Sem avaliação do Stockfish.'
-              }
+    <div className="space-y-2.5">
+      {message.isUserMove && message.san && !compact && <UserMoveBubble san={message.san} />}
+
+      <div className="flex items-start gap-2.5">
+        <CoachAvatar tone={tone} />
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div
+            className={`rounded-2xl rounded-tl-md border border-l-2 border-line bg-surface-2/90 px-4 py-3 shadow-card ${accent}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-ink">{message.title}</p>
+              {!compact && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {badgeLabel && <span className={`chip ${badgeClass}`}>{badgeLabel}</span>}
+                  {message.isUserMove && message.exploring && (
+                    <span className="chip border-info/25 bg-info-soft text-info">Fora do repertório</span>
+                  )}
+                  {message.isUserMove && (
+                    <span
+                      className={`chip ${
+                        message.verified
+                          ? 'border-positive/25 bg-positive-soft text-positive'
+                          : 'border-line bg-surface-3/50 text-ink-muted'
+                      }`}
+                      title={
+                        message.verified
+                          ? 'Classificação verificada pelo Stockfish neste dispositivo.'
+                          : 'Orientação estratégica do repertório. Sem avaliação do Stockfish.'
+                      }
+                    >
+                      {message.verified ? 'Stockfish' : 'Orientação estratégica'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-2">
+              {compact || level === 'quick' ? (
+                <p className="text-sm leading-relaxed text-ink-muted">{message.lines.quick}</p>
+              ) : level === 'detailed' ? (
+                <div className="space-y-3">
+                  <Block label="Porque funciona ou falha" text={message.sections.why} />
+                  <Block label="Objetivo estratégico" text={message.sections.purpose} serif />
+                  <Block label="O que fazer a seguir" text={message.sections.next} />
+                  {message.sections.watch && <Block label="Atenção" text={message.sections.watch} accent />}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <Block label="Porque funciona ou falha" text={message.sections.why} />
+                  <Block label="Objetivo estratégico" text={message.sections.purpose} serif />
+                  <Block label="O que fazer a seguir" text={message.sections.next} />
+                  {message.sections.watch && <Block label="Atenção" text={message.sections.watch} accent />}
+                  {message.engine && (
+                    <Block
+                      label="Análise do Stockfish"
+                      text={`Avaliação (brancas): antes ${formatScore(message.engine.beforeWhite)} · depois ${formatScore(
+                        message.engine.afterWhite,
+                      )}${
+                        message.engine.lossCp > 0
+                          ? ` · perda de ${(message.engine.lossCp / 100).toFixed(2)} pontos de peão`
+                          : ''
+                      }${
+                        message.engine.bestMoveSan ? ` · melhor jogada: ${message.engine.bestMoveSan}` : ''
+                      }${
+                        message.engine.pvSan.length > 0
+                          ? `\nLinha principal: ${message.engine.pvSan.slice(0, 5).join(' ')}`
+                          : ''
+                      }`}
+                    />
+                  )}
+                  {!message.verified && message.isUserMove && (
+                    <p className="text-xs leading-relaxed text-ink-faint">
+                      O Stockfish não está disponível. Esta é orientação estratégica do repertório, não uma avaliação
+                      do motor.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {deviation?.detected && (
+            <div
+              role="status"
+              className="rounded-2xl rounded-tl-md border border-warn/25 bg-warn-soft px-4 py-3 text-xs leading-relaxed text-ink-muted shadow-card"
             >
-              {message.verified ? 'Stockfish' : 'Orientação estratégica'}
-            </span>
+              <p className="flex items-start gap-1.5 font-medium text-warn">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {deviation.message}
+              </p>
+              <p className="mt-1.5">{deviation.cause}</p>
+              {deviation.expectedSan && (
+                <p className="mt-1.5">
+                  Jogada do repertório:{' '}
+                  <span className="rounded-md border border-sage/25 bg-sage/10 px-1.5 py-0.5 font-mono font-semibold text-sage">
+                    {deviation.expectedSan}
+                  </span>
+                  . {deviation.preferred}
+                </p>
+              )}
+              <p className="mt-1.5">{deviation.consequence}</p>
+              {deviationActions && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="btn-primary text-xs" onClick={onReturn}>
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Voltar ao repertório
+                  </button>
+                  <button type="button" className="btn-secondary text-xs" onClick={onExplore}>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    Explorar esta alternativa
+                  </button>
+                </div>
+              )}
+              {message.exploring && !deviationActions && (
+                <p className="mt-2 flex items-start gap-1.5 text-info">
+                  <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {deviation.explorationNote}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!deviation?.detected && message.explorationNote && !compact && (
+            <p className="flex items-start gap-2 rounded-2xl rounded-tl-md border border-info/25 bg-info-soft px-4 py-2.5 text-xs leading-relaxed text-info shadow-card">
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Fora da linha estudada: {message.explorationNote}</span>
+            </p>
+          )}
+
+          {!compact && message.alternative && !deviation?.detected && (
+            <div className="rounded-2xl rounded-tl-md border border-info/20 bg-info-soft/60 px-4 py-2.5 text-xs leading-relaxed text-ink-muted">
+              <span className="font-semibold text-info">Alternativa:</span>{' '}
+              <span className="font-mono font-semibold text-info">{message.alternative.san}</span> —{' '}
+              {message.alternative.reason}
+            </div>
+          )}
+
+          {!compact && message.learningNote && level !== 'quick' && (
+            <p className="px-1 text-xs leading-relaxed text-ink-faint">
+              Nota de aprendizagem: {message.learningNote}
+            </p>
+          )}
+
+          {!compact && onLevelChange && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5" role="group" aria-label="Nível de explicação">
+              {EXPLANATION_LEVELS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={level === item.id}
+                  onClick={() => onLevelChange(item.id)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    level === item.id
+                      ? 'border-sage/35 bg-sage/15 text-sage'
+                      : 'border-line bg-surface-3/40 text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </div>
-
-      {deviation?.detected && (
-        <div
-          role="status"
-          className="rounded-xl border border-warn/25 bg-warn-soft px-3 py-2.5 text-xs leading-relaxed text-ink-muted"
-        >
-          <p className="flex items-start gap-1.5 font-medium text-warn">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {deviation.message}
-          </p>
-          <p className="mt-1.5">{deviation.cause}</p>
-          {deviation.expectedSan && (
-            <p className="mt-1.5">
-              Jogada do repertório: <span className="font-mono font-semibold text-sage">{deviation.expectedSan}</span>.{' '}
-              {deviation.preferred}
-            </p>
-          )}
-          <p className="mt-1.5">{deviation.consequence}</p>
-          {deviationActions && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <button type="button" className="btn-primary text-xs" onClick={onReturn}>
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Voltar ao repertório
-              </button>
-              <button type="button" className="btn-secondary text-xs" onClick={onExplore}>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                Explorar esta alternativa
-              </button>
-            </div>
-          )}
-          {message.exploring && !deviationActions && (
-            <p className="mt-2 flex items-start gap-1.5 text-info">
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {deviation.explorationNote}
-            </p>
-          )}
-        </div>
-      )}
-
-      {!deviation?.detected && message.explorationNote && (
-        <p className="rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
-          Fora da linha estudada: {message.explorationNote}
-        </p>
-      )}
-
-      {onLevelChange && (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Nível de explicação">
-          {EXPLANATION_LEVELS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={level === item.id}
-              onClick={() => onLevelChange(item.id)}
-              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                level === item.id
-                  ? 'border-sage/35 bg-sage/15 text-sage'
-                  : 'border-line bg-surface-3/40 text-ink-muted hover:text-ink'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {level === 'quick' ? (
-        <p className="text-sm leading-relaxed text-ink-muted">{message.lines.quick}</p>
-      ) : level === 'detailed' ? (
-        <div className="space-y-3">
-          <Block label="Porque funciona ou falha" text={message.sections.why} />
-          <Block label="Objetivo estratégico" text={message.sections.purpose} serif />
-          <Block label="O que fazer a seguir" text={message.sections.next} />
-          {message.sections.watch && <Block label="Atenção" text={message.sections.watch} accent />}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <Block label="Porque funciona ou falha" text={message.sections.why} />
-          <Block label="Objetivo estratégico" text={message.sections.purpose} serif />
-          <Block label="O que fazer a seguir" text={message.sections.next} />
-          {message.sections.watch && <Block label="Atenção" text={message.sections.watch} accent />}
-          {message.engine && (
-            <Block
-              label="Análise do Stockfish"
-              text={`Avaliação (brancas): antes ${formatScore(message.engine.beforeWhite)} · depois ${formatScore(
-                message.engine.afterWhite,
-              )}${message.engine.lossCp > 0 ? ` · perda de ${(message.engine.lossCp / 100).toFixed(2)} pontos de peão` : ''}${
-                message.engine.bestMoveSan ? ` · melhor jogada: ${message.engine.bestMoveSan}` : ''
-              }${message.engine.pvSan.length > 0 ? `\nLinha principal: ${message.engine.pvSan.slice(0, 5).join(' ')}` : ''}`}
-            />
-          )}
-          {!message.verified && message.isUserMove && (
-            <p className="text-xs leading-relaxed text-ink-faint">
-              O Stockfish não está disponível. Esta é orientação estratégica do repertório, não uma avaliação do motor.
-            </p>
-          )}
-        </div>
-      )}
-
-      {message.alternative && !deviation?.detected && (
-        <div>
-          <p className="text-[10px] font-semibold tracking-[0.16em] text-info uppercase">Alternativa</p>
-          <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-            <span className="font-mono font-semibold text-info">{message.alternative.san}</span> — {message.alternative.reason}
-          </p>
-        </div>
-      )}
-
-      {message.learningNote && level !== 'quick' && (
-        <p className="text-xs leading-relaxed text-ink-faint">Nota de aprendizagem: {message.learningNote}</p>
-      )}
-
-      {message.followUp === 'continue' && !message.isUserMove && (
-        <p className="flex items-center gap-1.5 text-xs text-ink-faint">
-          <Check className="h-3.5 w-3.5 text-sage" aria-hidden="true" />
-          Comentário curto: o foco continua nas tuas jogadas.
-        </p>
-      )}
     </div>
   );
 }

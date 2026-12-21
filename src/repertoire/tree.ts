@@ -232,10 +232,6 @@ export function getOpeningTree(courseId: CourseId): OpeningTree {
   return tree;
 }
 
-export function clearOpeningTreeCache(): void {
-  treeCache.clear();
-}
-
 /** Nó do repertório que corresponde a uma posição (reconhece transposições). */
 export function nodeForFen(tree: OpeningTree, fen: string): OpeningNode | null {
   return tree.nodesByKey.get(positionKey(fen)) ?? null;

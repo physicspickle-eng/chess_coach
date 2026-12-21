@@ -116,7 +116,6 @@ export type TeachingMessage = {
   } | null;
   learningNote: string | null;
   /** O que a interface deve fazer a seguir. */
-  followUp: 'continue' | 'wait-for-user' | 'finished';
 };
 
 export type TeachUserMoveInput = {
@@ -584,14 +583,14 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
 
   let quick: string;
   if (mainline) {
-    const followUp = nextExpected
+    const nextStep = nextExpected
       ? `A seguir: ${nextExpected.san}${mainline.reply ? `, depois de ${mainline.reply.san}` : ''} — ${nextNode?.objective || nextExpected.note}`
       : next;
     quick = [
       `Boa: ${input.san} segue a linha ${tree.title}.`,
       qualityLabel ? `Classificação: ${qualityLabel}.` : '',
       mainline.note,
-      followUp,
+      nextStep,
     ]
       .filter(Boolean)
       .join(' ');
@@ -658,7 +657,6 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       ? { beforeWhite, afterWhite, lossCp, bestMoveSan, pvSan }
       : null,
     learningNote,
-    followUp: isDeviation ? 'wait-for-user' : 'continue',
   };
 }
 
@@ -766,7 +764,6 @@ export function teachOpponentMove(input: TeachOpponentMoveInput): TeachingMessag
     highlights: [input.from, input.to],
     engine: null,
     learningNote: null,
-    followUp: 'continue',
   };
 }
 
@@ -817,7 +814,6 @@ export function teachLessonMilestone(input: LessonMilestoneInput): TeachingMessa
     highlights: [],
     engine: null,
     learningNote: input.deviations > 0 ? `Registei ${input.deviations} saídas da linha neste módulo para revisão.` : null,
-    followUp: 'continue',
   };
 }
 
@@ -869,7 +865,6 @@ export function teachGameFinished(input: GameFinishedInput): TeachingMessage {
     highlights: [],
     engine: null,
     learningNote: null,
-    followUp: 'finished',
   };
 }
 

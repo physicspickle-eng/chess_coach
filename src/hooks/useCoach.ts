@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerColor, SavedMove } from '../types/chess';
+import type { EngineAnalysis } from '../engine/engine';
 import { buildChessAt } from '../chess/rules/chessGame';
 import { teachOpponentMove, teachUserMove, type TeachingMessage } from '../coach/teaching';
 import { trackRepertoire } from '../coach/openingRecognition';
@@ -9,24 +10,94 @@ import type { CoachMemory } from '../storage/coachMemoryRepository';
 import { useEngine } from './useEngine';
 
 export type CoachState = {
-  /** Jogada analisada (1 = primeira jogada do histórico), ou null se estiver no início. */
+  /** Número da jogada analisada (1 = primeira jogada do histórico), ou null se não há análise. */
   moveNumber: number | null;
+  /** SAN da jogada analisada no painel principal. */
   san: string | null;
-  mover: PlayerColor | null;
+  /** SAN da última jogada feita no tabuleiro. */
+  lastMoveSan: string | null;
   isUserMove: boolean;
   /** A posição atual está fora do repertório estudado (desvio já registado). */
   exploring: boolean;
+  /** Mensagem principal: jogada do utilizador (ou jogada do adversário em revisão). */
   message: TeachingMessage | null;
+  /** Aviso curto da jogada do adversário (ameaça ou mudança de linha). */
+  notice: TeachingMessage | null;
   loading: boolean;
   error: string | null;
 };
 
 const COACH_DEPTH = 10;
 
+const createInitialState = (): CoachState => ({
+  moveNumber: null,
+  san: null,
+  lastMoveSan: null,
+  isUserMove: false,
+  exploring: false,
+  message: null,
+  notice: null,
+  loading: false,
+  error: null,
+});
+
+// Cache das análises do Stockfish por FEN, para não repetir a mesma análise
+// quando o adversário responde e o treinador mantém o foco na jogada do utilizador.
+const ANALYSIS_CACHE_LIMIT = 64;
+const analysisCache = new Map<string, EngineAnalysis>();
+
+async function analyzeCached(
+  analyze: (fen: string, options: { depth: number }) => Promise<EngineAnalysis | null>,
+  fen: string,
+  depth: number,
+): Promise<EngineAnalysis | null> {
+  const key = `${fen}|${depth}`;
+  const cached = analysisCache.get(key);
+  if (cached) return cached;
+  const result = await analyze(fen, { depth });
+  if (result) {
+    if (analysisCache.size >= ANALYSIS_CACHE_LIMIT) {
+      const oldest = analysisCache.keys().next().value;
+      if (oldest) analysisCache.delete(oldest);
+    }
+    analysisCache.set(key, result);
+  }
+  return result;
+}
+
+type MoveContext = {
+  move: SavedMove;
+  mover: PlayerColor;
+  fenBefore: string;
+  fenAfter: string;
+};
+
+function contextAt(startFen: string, moves: SavedMove[], moveNumber: number): MoveContext | null {
+  const move = moves[moveNumber - 1];
+  if (!move) return null;
+  try {
+    const before = buildChessAt(startFen, moves, moveNumber - 1);
+    const after = buildChessAt(startFen, moves, moveNumber);
+    return { move, mover: before.turn() as PlayerColor, fenBefore: before.fen(), fenAfter: after.fen() };
+  } catch {
+    return null;
+  }
+}
+
+function playedHistory(moves: SavedMove[], count: number) {
+  return moves.slice(0, count).map((item) => ({
+    san: item.san,
+    from: item.from,
+    to: item.to,
+    promotion: item.promotion,
+  }));
+}
+
 /**
- * Ensina a partir da jogada que termina na posição mostrada (`viewIndex`).
- * - Jogada do utilizador: explicação completa (UserMovePlayed / OpeningDeviationDetected).
- * - Jogada do adversário: comentário curto só quando cria ameaça ou muda a linha (OpponentMovePlayed / TacticalThreatDetected).
+ * Ensina a partir do tabuleiro.
+ * - Depois de uma jogada do utilizador: explica essa jogada (UserMovePlayed / OpeningDeviationDetected).
+ * - Depois da resposta do adversário: mantém a explicação da última jogada do utilizador e, se o
+ *   adversário criar ameaça ou mudar a linha, acrescenta apenas um aviso curto (OpponentMovePlayed / TacticalThreatDetected).
  * Usa o Stockfish real quando disponível; sem motor, marca a mensagem como orientação estratégica.
  */
 export function useCoach(params: {
@@ -44,156 +115,140 @@ export function useCoach(params: {
     memoryRef.current = memory ?? null;
   }, [memory]);
 
-  const [state, setState] = useState<CoachState>({
-    moveNumber: null,
-    san: null,
-    mover: null,
-    isUserMove: false,
-    exploring: false,
-    message: null,
-    loading: false,
-    error: null,
-  });
+  const primaryCacheRef = useRef<{ key: string; message: TeachingMessage } | null>(null);
+  const [state, setState] = useState<CoachState>(createInitialState);
 
-  const move = viewIndex > 0 ? moves[viewIndex - 1] : undefined;
+  const currentMove = viewIndex > 0 ? moves[viewIndex - 1] : undefined;
 
   useEffect(() => {
-    if (!move) {
-      setState({
-        moveNumber: null,
-        san: null,
-        mover: null,
-        isUserMove: false,
-        exploring: false,
-        message: null,
-        loading: false,
-        error: null,
-      });
+    if (!currentMove) {
+      setState(createInitialState());
       return;
     }
     let cancelled = false;
     const tree = getOpeningTree(courseId);
     const side = userSide ?? tree.side;
-    let beforeChess;
-    try {
-      beforeChess = buildChessAt(startFen, moves, viewIndex - 1);
-    } catch (err) {
+    const current = contextAt(startFen, moves, viewIndex);
+    if (!current) {
       setState({
-        moveNumber: viewIndex,
-        san: move.san,
-        mover: null,
-        isUserMove: false,
-        exploring: false,
-        message: null,
-        loading: false,
-        error: err instanceof Error ? err.message : 'Não foi possível reconstruir a posição.',
-      });
-      return;
-    }
-    const mover = beforeChess.turn() as PlayerColor;
-    const isUserMove = mover === side;
-    const fenBefore = beforeChess.fen();
-    let fenAfter: string;
-    try {
-      const afterChess = buildChessAt(startFen, moves, viewIndex);
-      fenAfter = afterChess.fen();
-    } catch (err) {
-      setState({
-        moveNumber: viewIndex,
-        san: move.san,
-        mover,
-        isUserMove,
-        exploring: false,
-        message: null,
-        loading: false,
-        error: err instanceof Error ? err.message : 'A jogada não é legal nesta posição.',
+        ...createInitialState(),
+        lastMoveSan: currentMove.san,
+        error: 'Não foi possível reconstruir esta posição.',
       });
       return;
     }
 
-    setState({
-      moveNumber: viewIndex,
-      san: move.san,
-      mover,
-      isUserMove,
-      exploring: false,
-      message: null,
-      loading: true,
-      error: null,
+    const currentIsUser = current.mover === side;
+    const isLivePosition = viewIndex === moves.length;
+    const recognitionCurrent = trackRepertoire({
+      courseId,
+      startFen,
+      moves: playedHistory(moves, viewIndex),
     });
 
-    const playedHistory = moves.slice(0, viewIndex).map((item) => ({
-      san: item.san,
-      from: item.from,
-      to: item.to,
-      promotion: item.promotion,
+    // Enquanto a posição mostrada é a última e a jogada atual é do adversário,
+    // o painel principal continua a explicar a última jogada do utilizador.
+    let primaryNumber: number | null = null;
+    if (currentIsUser) {
+      primaryNumber = viewIndex;
+    } else if (isLivePosition) {
+      for (let index = viewIndex - 1; index >= 1; index -= 1) {
+        const candidate = contextAt(startFen, moves, index);
+        if (candidate?.mover === side) {
+          primaryNumber = index;
+          break;
+        }
+      }
+    }
+
+    const primaryMove = primaryNumber ? moves[primaryNumber - 1] : null;
+    const primaryKey = primaryNumber && primaryMove ? `${courseId}:${primaryNumber}:${primaryMove.san}` : null;
+    const cachedPrimary =
+      primaryKey && primaryCacheRef.current?.key === primaryKey ? primaryCacheRef.current.message : null;
+
+    setState((previous) => ({
+      moveNumber: primaryNumber ?? viewIndex,
+      san: primaryMove?.san ?? current.move.san,
+      lastMoveSan: current.move.san,
+      isUserMove: primaryNumber !== null || currentIsUser,
+      exploring: recognitionCurrent.isExploring,
+      message: cachedPrimary ?? (primaryKey && previous.message && previous.moveNumber === primaryNumber ? previous.message : null),
+      notice: null,
+      loading: true,
+      error: null,
     }));
-    const recognition = trackRepertoire({ courseId, startFen, moves: playedHistory });
 
     (async () => {
       try {
-        if (!isUserMove) {
-          const message = teachOpponentMove({
-            fenBefore,
-            san: move.san,
-            from: move.from,
-            to: move.to,
-            promotion: move.promotion,
-            mover,
+        let notice: TeachingMessage | null = null;
+        if (!currentIsUser) {
+          notice = teachOpponentMove({
+            fenBefore: current.fenBefore,
+            san: current.move.san,
+            from: current.move.from,
+            to: current.move.to,
+            promotion: current.move.promotion,
+            mover: current.mover,
             courseId,
-            recognition,
+            recognition: recognitionCurrent,
           });
-          if (cancelled) return;
-          setState({
-            moveNumber: viewIndex,
-            san: move.san,
-            mover,
-            isUserMove,
-            exploring: recognition.isExploring,
-            message,
-            loading: false,
-            error: null,
-          });
-          return;
+        }
+        if (cancelled) return;
+
+        let message: TeachingMessage | null = null;
+        if (primaryNumber && primaryMove) {
+          const primary = contextAt(startFen, moves, primaryNumber);
+          if (primary) {
+            const recognitionPrimary = trackRepertoire({
+              courseId,
+              startFen,
+              moves: playedHistory(moves, primaryNumber),
+            });
+            const before = await analyzeCached(analyze, primary.fenBefore, COACH_DEPTH);
+            if (cancelled) return;
+            const after = before ? await analyzeCached(analyze, primary.fenAfter, COACH_DEPTH) : null;
+            if (cancelled) return;
+            message = teachUserMove({
+              fenBefore: primary.fenBefore,
+              san: primary.move.san,
+              from: primary.move.from,
+              to: primary.move.to,
+              promotion: primary.move.promotion,
+              mover: primary.mover,
+              courseId,
+              before,
+              after,
+              recognition: recognitionPrimary,
+              memory: memoryRef.current,
+            });
+            if (message && primaryKey) {
+              primaryCacheRef.current = { key: primaryKey, message };
+            }
+          }
         }
 
-        const before = await analyze(fenBefore, { depth: COACH_DEPTH });
-        if (cancelled) return;
-        const after = before ? await analyze(fenAfter, { depth: COACH_DEPTH }) : null;
-        if (cancelled) return;
-        const message = teachUserMove({
-          fenBefore,
-          san: move.san,
-          from: move.from,
-          to: move.to,
-          promotion: move.promotion,
-          mover,
-          courseId,
-          before,
-          after,
-          recognition,
-          memory: memoryRef.current,
-        });
         if (cancelled) return;
         setState({
-          moveNumber: viewIndex,
-          san: move.san,
-          mover,
-          isUserMove,
-          exploring: recognition.isExploring,
+          moveNumber: primaryNumber ?? viewIndex,
+          san: primaryMove?.san ?? current.move.san,
+          lastMoveSan: current.move.san,
+          isUserMove: primaryNumber !== null || currentIsUser,
+          exploring: recognitionCurrent.isExploring,
           message,
+          notice,
           loading: false,
-          error: message ? null : 'Não foi possível analisar esta jogada.',
+          error: currentIsUser && !message ? 'Não foi possível analisar esta jogada.' : null,
         });
       } catch (err) {
         if (cancelled) return;
         setState({
-          moveNumber: viewIndex,
-          san: move.san,
-          mover,
-          isUserMove,
-          exploring: false,
+          moveNumber: primaryNumber ?? viewIndex,
+          san: primaryMove?.san ?? current.move.san,
+          lastMoveSan: current.move.san,
+          isUserMove: primaryNumber !== null || currentIsUser,
+          exploring: recognitionCurrent.isExploring,
           message: null,
+          notice: null,
           loading: false,
           error: err instanceof Error ? err.message : 'Não foi possível explicar a jogada.',
         });
@@ -203,7 +258,7 @@ export function useCoach(params: {
     return () => {
       cancelled = true;
     };
-  }, [startFen, moves, viewIndex, move, courseId, userSide, analyze]);
+  }, [startFen, moves, viewIndex, currentMove, courseId, userSide, analyze]);
 
   return useMemo(() => state, [state]);
 }
