@@ -382,6 +382,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     afterWhite = after.score ? whitePerspective(after.score, opposite(input.mover)) : null;
   }
 
+  const betterMoveIsOther = Boolean(betterMove && (betterMove.from !== input.from || betterMove.to !== input.to));
   const status = repertoireStatus({ nodeBefore, mainline, alternative, commonMistake, engineQuality });
   const wasExploring = input.recognition?.isExploring ?? false;
   const isDeviation = nodeBefore !== null && !mainline && !alternative;
@@ -429,7 +430,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     }`.trim();
   } else {
     const prefix = wasExploring ? `Continuas fora da linha estudada do ${tree.title}. ` : '';
-    why = `${prefix}${factSentence} ${engineSentence}${betterMove && quality !== 'excellent' ? ` O Stockfish prefere ${betterMove.san}.` : ''}`.trim();
+    why = `${prefix}${factSentence} ${engineSentence}${betterMoveIsOther ? ` O Stockfish prefere ${betterMove!.san}.` : ''}`.trim();
   }
 
   // --- Objetivo estratégico ---
@@ -461,7 +462,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   } else if (nodeBefore && expectedMove) {
     next = `Para voltares à linha estudada, a jogada do repertório era ${expectedMove.san}. Se continuares a explorar, segue o plano da abertura: desenvolve as peças, protege o rei e disputa o centro.`;
   } else {
-    next = betterMove && quality !== 'excellent' ? `Na próxima oportunidade, procura ${betterMove.san}.` : 'Continua o plano: desenvolve as peças, protege o rei e disputa o centro.';
+    next = betterMoveIsOther ? `Na próxima oportunidade, procura ${betterMove!.san}.` : 'Continua o plano: desenvolve as peças, protege o rei e disputa o centro.';
   }
 
   // --- O que vigiar ---

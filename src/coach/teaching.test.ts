@@ -469,6 +469,25 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
     expect(message!.exploring).toBe(true);
     expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
     expect(message!.qualityLabel).not.toBe('Alternativa interessante');
+
+    // Com motor: fora do repertório não mostra rótulo positivo nem recomenda a jogada já feita.
+    const withEngine = teachUserMove(
+      userInput({
+        fenBefore: endFen,
+        san: userMove.san,
+        from: userMove.from,
+        to: userMove.to,
+        recognition: recognitionAfter,
+        before: analysis({
+          bestMove: { from: userMove.from, to: userMove.to },
+          score: { type: 'cp', value: 20 },
+          pv: [`${userMove.from}${userMove.to}`],
+        }),
+        after: analysis({ score: { type: 'cp', value: -15 } }),
+      }),
+    );
+    expect(withEngine!.quality).toBeNull();
+    expect(withEngine!.lines.quick).not.toContain(`procura ${userMove.san}`);
   });
 });
 
