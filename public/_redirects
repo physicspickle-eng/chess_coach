@@ -1,0 +1,3 @@
+# Cloudflare Pages: todas as rotas do React Router devolvem o index.html (200).
+# Os ficheiros estáticos existentes (assets, sw.js, engine/*) são servidos diretamente.
+/*    /index.html    200

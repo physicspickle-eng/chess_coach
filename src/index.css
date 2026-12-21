@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+/* DARK PREMIUM — PRECISION CHESS
+   Paleta, tipografia e componentes base do AI Chess Coach. */
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Manrope", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+
+  /* Superfícies */
+  --color-canvas: #111715;
+  --color-surface: #171f1b;
+  --color-surface-2: #202a25;
+  --color-surface-3: #29352e;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-line-strong: rgba(255, 255, 255, 0.15);
+
+  /* Texto */
+  --color-ink: #f1f0e8;
+  --color-ink-muted: #a8b0a9;
+  --color-ink-faint: #737f76;
+
+  /* Acentos */
+  --color-sage: #b7d7a8;
+  --color-sage-soft: rgba(183, 215, 168, 0.12);
+  --color-gold: #d8b77a;
+  --color-gold-soft: rgba(216, 183, 122, 0.12);
+
+  /* Semântica */
+  --color-positive: #9bcb91;
+  --color-positive-soft: rgba(155, 203, 145, 0.13);
+  --color-danger: #d98282;
+  --color-danger-soft: rgba(217, 130, 130, 0.13);
+  --color-info: #91b9dc;
+  --color-info-soft: rgba(145, 185, 220, 0.13);
+  --color-warn: #d8b77a;
+  --color-warn-soft: rgba(216, 183, 122, 0.13);
+
+  /* Forma */
+  --radius-card: 1.125rem;
+  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.03) inset, 0 18px 36px -28px rgba(0, 0, 0, 0.85);
+  --shadow-pop: 0 28px 60px -24px rgba(0, 0, 0, 0.85);
+
+  /* Movimento */
+  --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-rise: rise 220ms ease-out both;
+  --animate-slide-left: slide-left 220ms ease-out both;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slide-left {
+    from {
+      opacity: 0;
+      transform: translateX(-12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes shimmer {
+    0%,
+    100% {
+      opacity: 0.45;
+    }
+    50% {
+      opacity: 0.8;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply min-h-dvh bg-canvas font-sans text-ink antialiased;
+    background-image:
+      radial-gradient(900px 520px at 88% -12%, rgba(183, 215, 168, 0.06), transparent 62%),
+      radial-gradient(760px 480px at -8% 8%, rgba(216, 183, 122, 0.045), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background: rgba(183, 215, 168, 0.28);
+    color: var(--color-ink);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-surface-3) transparent;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary {
+    transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+    transition-duration: 180ms;
+    transition-timing-function: ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-serif {
+    font-family: var(--font-serif);
+  }
+
+  .card {
+    @apply rounded-[18px] border border-line bg-surface-2;
+    box-shadow: var(--shadow-card);
+  }
+
+  .card-pad {
+    @apply p-5 sm:p-6;
+  }
+
+  .card-hover {
+    @apply transition-all duration-200 hover:-translate-y-px hover:border-line-strong hover:bg-surface-3/60;
+  }
+
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-positive,
+  .btn-danger,
+  .btn-icon {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-sage/60 focus-visible:ring-offset-1 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .btn-primary {
+    @apply bg-sage text-canvas shadow-[0_10px_24px_-14px_rgba(183,215,168,0.9)] hover:brightness-105 active:translate-y-px;
+  }
+
+  .btn-secondary {
+    @apply border border-line bg-surface-3/70 text-ink hover:border-line-strong hover:bg-surface-3 active:translate-y-px;
+  }
+
+  .btn-ghost {
+    @apply text-ink-muted hover:bg-surface-3/70 hover:text-ink;
+  }
+
+  .btn-positive {
+    @apply border border-sage/35 bg-sage/10 text-sage hover:border-sage/60 hover:bg-sage/20;
+  }
+
+  .btn-danger {
+    @apply border border-danger/30 bg-danger/10 text-danger hover:border-danger/50 hover:bg-danger/20;
+  }
+
+  .btn-icon {
+    @apply h-9 w-9 px-0;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface-3/60 px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-sage/50 focus:ring-2 focus:ring-sage/20 focus:outline-none;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold tracking-[0.16em] text-gold uppercase;
+  }
+
+  .metric-value {
+    @apply font-display text-2xl font-semibold tracking-tight text-ink sm:text-[1.7rem];
+  }
+
+  .skeleton {
+    @apply animate-shimmer rounded-lg bg-surface-3/80;
+  }
+
+  .divider {
+    @apply border-t border-line;
+  }
+}

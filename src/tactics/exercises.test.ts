@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { Chess, validateFen } from 'chess.js';
+import { TACTIC_CATEGORIES, TACTIC_EXERCISES, exercisesByCategory } from './exercises';
+
+describe('exercícios táticos', () => {
+  it('todas as posições têm FEN válido, vez do lado certo e solução legal', () => {
+    const ids = new Set<string>();
+    for (const exercise of TACTIC_EXERCISES) {
+      expect(ids.has(exercise.id)).toBe(false);
+      ids.add(exercise.id);
+      expect(validateFen(exercise.fen).ok).toBe(true);
+      const chess = new Chess(exercise.fen);
+      expect(chess.turn()).toBe(exercise.side);
+      expect(exercise.objective.trim().length).toBeGreaterThan(0);
+      expect(exercise.hints.length).toBeGreaterThanOrEqual(1);
+      expect(exercise.explanation.trim().length).toBeGreaterThan(0);
+      const move = chess.move(exercise.expected);
+      expect(move.san).toBe(exercise.expected);
+    }
+  });
+
+  it('os mates em um dão xeque-mate', () => {
+    for (const exercise of TACTIC_EXERCISES.filter((item) => item.category === 'Mate em um')) {
+      const chess = new Chess(exercise.fen);
+      chess.move(exercise.expected);
+      expect(chess.isCheckmate()).toBe(true);
+    }
+  });
+
+  it('cada categoria com exercícios existe na lista de categorias', () => {
+    const names = TACTIC_CATEGORIES.map((category) => category.name);
+    for (const exercise of TACTIC_EXERCISES) {
+      expect(names).toContain(exercise.category);
+      expect(exercisesByCategory(exercise.category).length).toBeGreaterThan(0);
+    }
+  });
+});
