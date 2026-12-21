@@ -387,18 +387,7 @@ export function PlayPage() {
           </p>
         </section>
 
-        <aside className="space-y-4 lg:col-span-4" aria-label="Modo de jogo, avaliação, histórico e importação">
-          <GameSetupPanel
-            mode={state.mode}
-            playerColor={state.playerColor}
-            level={level}
-            engineStatus={engine.status}
-            engineError={engine.error}
-            thinking={thinking}
-            hasMoves={hasMoves}
-            onApply={handleApplySetup}
-          />
-
+        <aside className="space-y-4 lg:col-span-4" aria-label="Treinador, modo de jogo, avaliação, histórico e importação">
           <CoachPanel
             coach={coach}
             courseId={courseId}
@@ -411,6 +400,17 @@ export function PlayPage() {
             onExploreAlternative={handleExploreAlternative}
             deviationActionsVisible={exploredAt !== coach.moveNumber}
             recommended={activeReturnHint ? { san: activeReturnHint.san, reason: activeReturnHint.reason } : null}
+          />
+
+          <GameSetupPanel
+            mode={state.mode}
+            playerColor={state.playerColor}
+            level={level}
+            engineStatus={engine.status}
+            engineError={engine.error}
+            thinking={thinking}
+            hasMoves={hasMoves}
+            onApply={handleApplySetup}
           />
 
           <EngineEvalPanel fen={finalFen} />

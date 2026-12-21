@@ -607,12 +607,31 @@ export function LessonPlayer({
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center gap-2">
-                <span className="h-3 w-3 shrink-0 rounded-full border border-ink/40 bg-ink" aria-hidden="true" />
-                <p className="text-sm text-ink">
-                  {practice ? `Joga a melhor jogada nesta posição com as ${sideLabel}.` : step.prompt}
-                </p>
+              <div className="mt-3 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2">
+                  <span className="mt-1 h-3 w-3 shrink-0 rounded-full border border-ink/40 bg-ink" aria-hidden="true" />
+                  <p className="text-sm text-ink">
+                    {practice ? `Joga a melhor jogada nesta posição com as ${sideLabel}.` : step.prompt}
+                  </p>
+                </div>
+                {!message && !analyzing && !solved && (
+                  <button
+                    type="button"
+                    className="btn-ghost shrink-0 text-xs"
+                    onClick={() => setHintShown(true)}
+                    disabled={wrong > 0 || hintShown}
+                  >
+                    <Lightbulb className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                    {hintShown ? 'Pista visível' : 'Ver pista'}
+                  </button>
+                )}
               </div>
+
+              {hintShown && (
+                <p className="mt-2 rounded-xl border border-gold/25 bg-gold/5 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+                  <span className="font-semibold text-gold">Pista:</span> {step.hint}
+                </p>
+              )}
 
               {exploreNote && (
                 <p className="mt-2 rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
@@ -751,24 +770,6 @@ export function LessonPlayer({
                 </div>
               )}
 
-              {!message && !analyzing && (
-                <div className="mt-5 border-t border-line pt-4">
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-faint uppercase">Pista progressiva</p>
-                  {hintShown ? (
-                    <p className="mt-2 text-sm leading-relaxed text-ink-muted">{step.hint}</p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-secondary mt-2 text-xs"
-                      onClick={() => setHintShown(true)}
-                      disabled={solved || wrong > 0}
-                    >
-                      <Lightbulb className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                      Ver pista
-                    </button>
-                  )}
-                </div>
-              )}
             </section>
 
             <section className="card card-pad" aria-labelledby="module-steps-title">
