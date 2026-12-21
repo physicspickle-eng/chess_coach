@@ -57,7 +57,6 @@ function userInput(overrides: Partial<TeachUserMoveInput>): TeachUserMoveInput {
     to: 'd4',
     mover: 'w',
     courseId: 'london',
-    level: 'intermediate',
     before: null,
     after: null,
     ...overrides,
@@ -97,6 +96,10 @@ describe('TEST 1 — segue a linha London System', () => {
     expect(message!.sections.why).toContain('Bf4');
     expect(message!.sections.next).toContain('e3');
     expect(message!.sections.next).toContain('Nf6');
+    // O nível rápido também indica o próximo objetivo da linha.
+    expect(message!.lines.quick).toContain('Bf4');
+    expect(message!.lines.quick).toContain('A seguir: e3');
+    expect(message!.lines.quick).toContain('Nf6');
     expect(message!.arrows[0]).toEqual({ from: played.from, to: played.to, kind: 'played' });
   });
 });
@@ -375,6 +378,9 @@ describe('TEST 9 — explorar uma alternativa fora da linha', () => {
     expect(message).not.toBeNull();
     expect(message!.exploring).toBe(true);
     expect(message!.repertoireStatus).toBe('not-applicable');
+    // O estado de exploração continua visível nas jogadas seguintes.
+    expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
+    expect(message!.lines.quick).toContain('Fora da linha estudada');
     // A posição original escolhida pelo utilizador não foi alterada.
     expect(deviated.san).toBe('Nc3');
   });

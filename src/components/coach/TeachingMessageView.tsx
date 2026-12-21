@@ -24,8 +24,6 @@ type TeachingMessageViewProps = {
   showDeviationActions?: boolean;
   onReturn?: () => void;
   onExplore?: () => void;
-  /** Texto adicional (ex.: nota de exploração). */
-  note?: string | null;
 };
 
 /** Painel pedagógico contextual: explica a jogada do utilizador, não a do adversário. */
@@ -36,7 +34,6 @@ export function TeachingMessageView({
   showDeviationActions = false,
   onReturn,
   onExplore,
-  note,
 }: TeachingMessageViewProps) {
   const badgeLabel = message.qualityLabel ?? message.repertoireStatusLabel;
   const deviation = message.deviation;
@@ -70,6 +67,9 @@ export function TeachingMessageView({
         <div className="flex flex-wrap items-center gap-1.5">
           {badgeLabel && (
             <span className={`chip ${badgeClass}`}>{badgeLabel}</span>
+          )}
+          {message.isUserMove && message.exploring && (
+            <span className="chip border-info/25 bg-info-soft text-info">Fora do repertório</span>
           )}
           {message.isUserMove && (
             <span
@@ -128,8 +128,10 @@ export function TeachingMessageView({
         </div>
       )}
 
-      {note && (
-        <p className="rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">{note}</p>
+      {!deviation?.detected && message.explorationNote && (
+        <p className="rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
+          Fora da linha estudada: {message.explorationNote}
+        </p>
       )}
 
       {onLevelChange && (

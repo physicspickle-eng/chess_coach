@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerColor, SavedMove } from '../types/chess';
-import type { PlayerLevel } from '../types/settings';
 import { buildChessAt } from '../chess/rules/chessGame';
 import { teachOpponentMove, teachUserMove, type TeachingMessage } from '../coach/teaching';
 import { trackRepertoire } from '../coach/openingRecognition';
@@ -15,6 +14,8 @@ export type CoachState = {
   san: string | null;
   mover: PlayerColor | null;
   isUserMove: boolean;
+  /** A posição atual está fora do repertório estudado (desvio já registado). */
+  exploring: boolean;
   message: TeachingMessage | null;
   loading: boolean;
   error: string | null;
@@ -32,12 +33,11 @@ export function useCoach(params: {
   startFen: string;
   moves: SavedMove[];
   viewIndex: number;
-  level: PlayerLevel;
   courseId: CourseId;
   userSide?: PlayerColor;
   memory?: CoachMemory | null;
 }): CoachState {
-  const { startFen, moves, viewIndex, level, courseId, userSide, memory } = params;
+  const { startFen, moves, viewIndex, courseId, userSide, memory } = params;
   const { analyze } = useEngine();
   const memoryRef = useRef<CoachMemory | null>(memory ?? null);
   useEffect(() => {
@@ -49,6 +49,7 @@ export function useCoach(params: {
     san: null,
     mover: null,
     isUserMove: false,
+    exploring: false,
     message: null,
     loading: false,
     error: null,
@@ -58,7 +59,16 @@ export function useCoach(params: {
 
   useEffect(() => {
     if (!move) {
-      setState({ moveNumber: null, san: null, mover: null, isUserMove: false, message: null, loading: false, error: null });
+      setState({
+        moveNumber: null,
+        san: null,
+        mover: null,
+        isUserMove: false,
+        exploring: false,
+        message: null,
+        loading: false,
+        error: null,
+      });
       return;
     }
     let cancelled = false;
@@ -73,6 +83,7 @@ export function useCoach(params: {
         san: move.san,
         mover: null,
         isUserMove: false,
+        exploring: false,
         message: null,
         loading: false,
         error: err instanceof Error ? err.message : 'Não foi possível reconstruir a posição.',
@@ -92,6 +103,7 @@ export function useCoach(params: {
         san: move.san,
         mover,
         isUserMove,
+        exploring: false,
         message: null,
         loading: false,
         error: err instanceof Error ? err.message : 'A jogada não é legal nesta posição.',
@@ -99,7 +111,16 @@ export function useCoach(params: {
       return;
     }
 
-    setState({ moveNumber: viewIndex, san: move.san, mover, isUserMove, message: null, loading: true, error: null });
+    setState({
+      moveNumber: viewIndex,
+      san: move.san,
+      mover,
+      isUserMove,
+      exploring: false,
+      message: null,
+      loading: true,
+      error: null,
+    });
 
     const playedHistory = moves.slice(0, viewIndex).map((item) => ({
       san: item.san,
@@ -123,7 +144,16 @@ export function useCoach(params: {
             recognition,
           });
           if (cancelled) return;
-          setState({ moveNumber: viewIndex, san: move.san, mover, isUserMove, message, loading: false, error: null });
+          setState({
+            moveNumber: viewIndex,
+            san: move.san,
+            mover,
+            isUserMove,
+            exploring: recognition.isExploring,
+            message,
+            loading: false,
+            error: null,
+          });
           return;
         }
 
@@ -139,7 +169,6 @@ export function useCoach(params: {
           promotion: move.promotion,
           mover,
           courseId,
-          level,
           before,
           after,
           recognition,
@@ -151,6 +180,7 @@ export function useCoach(params: {
           san: move.san,
           mover,
           isUserMove,
+          exploring: recognition.isExploring,
           message,
           loading: false,
           error: message ? null : 'Não foi possível analisar esta jogada.',
@@ -162,6 +192,7 @@ export function useCoach(params: {
           san: move.san,
           mover,
           isUserMove,
+          exploring: false,
           message: null,
           loading: false,
           error: err instanceof Error ? err.message : 'Não foi possível explicar a jogada.',
@@ -172,7 +203,7 @@ export function useCoach(params: {
     return () => {
       cancelled = true;
     };
-  }, [startFen, moves, viewIndex, move, level, courseId, userSide, analyze]);
+  }, [startFen, moves, viewIndex, move, courseId, userSide, analyze]);
 
   return useMemo(() => state, [state]);
 }

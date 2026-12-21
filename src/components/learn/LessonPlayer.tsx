@@ -16,7 +16,6 @@ import {
   type TeachingMessage,
 } from '../../coach/teaching';
 import { useEngine } from '../../hooks/useEngine';
-import { useSettings } from '../../hooks/useSettings';
 import { useCoachMemory } from '../../hooks/useCoachMemory';
 import {
   recordCourseStudied,
@@ -58,7 +57,6 @@ export function LessonPlayer({
   onNextLesson,
 }: LessonPlayerProps) {
   const sideLabel = lesson.side === 'w' ? 'brancas' : 'pretas';
-  const { settings } = useSettings();
   const { analyze } = useEngine();
   const { memory, update: updateMemory } = useCoachMemory({ reactive: false });
   const tree = useMemo(() => getOpeningTree(courseId), [courseId]);
@@ -91,6 +89,8 @@ export function LessonPlayer({
   const timers = useRef<number[]>([]);
   const runId = useRef(0);
   const pausedRef = useRef(false);
+  /** Verdadeiro enquanto o utilizador acabou de pedir para continuar (avança a cadeia toda). */
+  const continueRef = useRef(false);
   const memoryRef = useRef(memory);
   const pendingActionRef = useRef<(() => void) | null>(null);
   const deviationCountRef = useRef(0);
@@ -141,10 +141,11 @@ export function LessonPlayer({
   }, [fen, selected, solved, exploring, wrong]);
 
   const startStep = useCallback(
-    (index: number, options?: { explorationNote?: string | null }) => {
+    (index: number) => {
       clearTimers();
       runId.current += 1;
       pendingActionRef.current = null;
+      continueRef.current = false;
       setStepIndex(index);
       setFen(lesson.steps[index].fen);
       setSelected(null);
@@ -157,7 +158,7 @@ export function LessonPlayer({
       setShowRecommended(false);
       setExploring(false);
       setPendingAdvance(false);
-      setExploreNote(options?.explorationNote ?? null);
+      setExploreNote(null);
     },
     [lesson, clearTimers],
   );
@@ -181,7 +182,9 @@ export function LessonPlayer({
     const action = pendingActionRef.current;
     pendingActionRef.current = null;
     setPendingAdvance(false);
+    continueRef.current = true;
     action?.();
+    continueRef.current = false;
   }, []);
 
   /** Analisa qualquer jogada legal do utilizador: confirma ou avisa que saiu do repertório. */
@@ -223,7 +226,6 @@ export function LessonPlayer({
             promotion: move.promotion,
             mover: lesson.side,
             courseId,
-            level: settings.level,
             before: beforeAnalysis,
             after: afterAnalysis,
             memory: memorySnapshot,
@@ -248,7 +250,7 @@ export function LessonPlayer({
                 if (run !== runId.current) return;
                 startStep(nextIndex);
               };
-              if (pausedRef.current) {
+              if (pausedRef.current && !continueRef.current) {
                 setPendingAdvance(true);
               } else {
                 schedule(() => runPending(), REPLAY_REPLY_MS);
@@ -300,18 +302,17 @@ export function LessonPlayer({
           from: move.from,
           to: move.to,
           promotion: move.promotion,
-          mover: lesson.side,
-          courseId,
-          level: settings.level,
-          before: beforeAnalysis,
-          after: afterAnalysis,
-          memory: memorySnapshot,
+                      mover: lesson.side,
+            courseId,
+            before: beforeAnalysis,
+            after: afterAnalysis,
+            memory: memorySnapshot,
+          });
+          setAnalyzing(false);
+          setMessage(built);
         });
-        setAnalyzing(false);
-        setMessage(built);
-      });
     },
-    [step, stepIndex, lesson, courseId, settings.level, edge, tree, analyze, schedule, startStep, goToQuiz, runPending, updateMemory],
+    [step, stepIndex, lesson, courseId, edge, tree, analyze, schedule, startStep, goToQuiz, runPending, updateMemory],
   );
 
   const tryPlayMove = useCallback(
@@ -388,6 +389,7 @@ export function LessonPlayer({
     setAnalyzing(false);
     setMessage(null);
     setPendingAdvance(false);
+    setExploreNote(null);
     setShowRecommended(true);
   }, [step, clearTimers]);
 
@@ -402,7 +404,7 @@ export function LessonPlayer({
     const advance = () => {
       if (run !== runId.current) return;
       if (nextIndex < lesson.steps.length) {
-        startStep(nextIndex, { explorationNote: note });
+        startStep(nextIndex);
       } else {
         goToQuiz();
       }

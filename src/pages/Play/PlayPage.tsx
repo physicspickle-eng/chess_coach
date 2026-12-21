@@ -18,6 +18,8 @@ import { useCoachMemory } from '../../hooks/useCoachMemory';
 import { recordDeviation, recordMoveJudgement } from '../../storage/coachMemoryRepository';
 import type { ExplanationLevel, TeachingArrow } from '../../coach/teaching';
 import { findCourse, type CourseId } from '../../repertoire/courses';
+import { positionKey } from '../../repertoire/tree';
+import { buildChessAt } from '../../chess/rules/chessGame';
 import type { Arrow } from 'react-chessboard';
 import { engineLevelFromPlayerLevel, presetFor, type EngineLevel } from '../../engine/difficulty';
 import type { PlayerColor } from '../../types/chess';
@@ -39,6 +41,13 @@ export function PlayPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('quick');
   const [exploredAt, setExploredAt] = useState<number | null>(null);
+  const [returnHint, setReturnHint] = useState<{
+    positionKey: string;
+    san: string;
+    from: string;
+    to: string;
+    reason: string;
+  } | null>(null);
   const courseId: CourseId = settings.activeCourseId;
   const { memory: coachMemory, update: updateCoachMemory } = useCoachMemory({ reactive: false });
   const recordedRef = useRef<string | null>(null);
@@ -82,11 +91,13 @@ export function PlayPage() {
     startFen: state.startFen,
     moves: state.moves,
     viewIndex: state.viewIndex,
-    level: settings.level,
     courseId,
     userSide,
     memory: coachMemory,
   });
+
+  const activeReturnHint =
+    returnHint && positionKey(fen) === returnHint.positionKey && !coach.message ? returnHint : null;
 
   // Guarda na memória local apenas evidência real: desvios e jogadas mal avaliadas.
   useEffect(() => {
@@ -116,7 +127,12 @@ export function PlayPage() {
   }, [coach.message, coach.isUserMove, coach.moveNumber, updateCoachMemory, state.moves.length]);
 
   const arrows = useMemo<Arrow[]>(() => {
-    if (!showArrows || !coach.message) return [];
+    if (!showArrows) return [];
+    const list: Arrow[] = [];
+    if (activeReturnHint) {
+      list.push({ startSquare: activeReturnHint.from, endSquare: activeReturnHint.to, color: ANALYSIS_COLORS.playedBest });
+    }
+    if (!coach.message) return list;
     const colorFor = (kind: TeachingArrow['kind']) => {
       if (kind === 'better') return ANALYSIS_COLORS.betterMove;
       if (kind === 'repertoire') return ANALYSIS_COLORS.playedBest;
@@ -130,12 +146,16 @@ export function PlayPage() {
       }
       return ANALYSIS_COLORS.playedOk;
     };
-    return coach.message.arrows.map((arrow) => ({
-      startSquare: arrow.from,
-      endSquare: arrow.to,
-      color: colorFor(arrow.kind),
-    }));
-  }, [coach.message, showArrows]);
+    for (const arrow of coach.message.arrows) {
+      if (list.some((item) => item.startSquare === arrow.from && item.endSquare === arrow.to)) continue;
+      list.push({
+        startSquare: arrow.from,
+        endSquare: arrow.to,
+        color: colorFor(arrow.kind),
+      });
+    }
+    return list;
+  }, [activeReturnHint, coach.message, showArrows]);
 
   const names = useMemo(() => playerNames(state), [state]);
   const pgn = useMemo(
@@ -173,14 +193,31 @@ export function PlayPage() {
 
   const handleReturnToRepertoire = useCallback(() => {
     setExploredAt(null);
+    const deviation = coach.message?.deviation;
+    const expected = deviation?.expectedMove;
+    if (expected && coach.moveNumber !== null) {
+      try {
+        const positionBefore = buildChessAt(state.startFen, state.moves, coach.moveNumber - 1);
+        setReturnHint({
+          positionKey: positionKey(positionBefore.fen()),
+          san: expected.san,
+          from: expected.from,
+          to: expected.to,
+          reason: deviation?.expectedNote ?? deviation?.preferred ?? '',
+        });
+      } catch {
+        setReturnHint(null);
+      }
+    }
     if (isReviewing) {
       navigate(Math.max(0, state.viewIndex - 1));
     } else {
       undo(userSide);
     }
-  }, [isReviewing, navigate, state.viewIndex, undo, userSide]);
+  }, [coach.message, coach.moveNumber, isReviewing, navigate, state.startFen, state.moves, state.viewIndex, undo, userSide]);
 
   const handleExploreAlternative = useCallback(() => {
+    setReturnHint(null);
     setExploredAt(coach.moveNumber);
   }, [coach.moveNumber]);
 
@@ -198,6 +235,8 @@ export function PlayPage() {
 
   const handleNewGame = useCallback(() => {
     setSaveError(null);
+    setReturnHint(null);
+    setExploredAt(null);
     newGame();
   }, [newGame]);
 
@@ -205,6 +244,8 @@ export function PlayPage() {
     (setup: GameSetup) => {
       setSaveError(null);
       setLevel(setup.level);
+      setReturnHint(null);
+      setExploredAt(null);
       newGame({ mode: setup.mode, playerColor: setup.playerColor });
     },
     [newGame],
@@ -219,6 +260,8 @@ export function PlayPage() {
       const error = fenError(value);
       if (error) return error;
       setSaveError(null);
+      setReturnHint(null);
+      setExploredAt(null);
       newGame({ fen: value });
       return null;
     },
@@ -359,6 +402,7 @@ export function PlayPage() {
             onReturnToRepertoire={handleReturnToRepertoire}
             onExploreAlternative={handleExploreAlternative}
             deviationActionsVisible={exploredAt !== coach.moveNumber}
+            recommended={activeReturnHint ? { san: activeReturnHint.san, reason: activeReturnHint.reason } : null}
           />
 
           <EngineEvalPanel fen={finalFen} />

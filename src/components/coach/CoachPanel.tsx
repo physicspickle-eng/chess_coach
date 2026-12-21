@@ -18,6 +18,8 @@ type CoachPanelProps = {
   onReturnToRepertoire: () => void;
   onExploreAlternative: () => void;
   deviationActionsVisible: boolean;
+  /** Jogada do repertório depois de voltar à linha estudada. */
+  recommended?: { san: string; reason: string } | null;
 };
 
 /** Treinador pessoal: explica as jogadas do utilizador e segue o repertório em estudo. */
@@ -32,8 +34,9 @@ export function CoachPanel({
   onReturnToRepertoire,
   onExploreAlternative,
   deviationActionsVisible,
+  recommended,
 }: CoachPanelProps) {
-  const { moveNumber, san, message, loading, error } = coach;
+  const { moveNumber, san, message, loading, error, exploring } = coach;
   const course = COURSES.find((item) => item.id === courseId) ?? COURSES[0];
 
   return (
@@ -69,7 +72,16 @@ export function CoachPanel({
         </select>
       </label>
 
-      {!moveNumber ? (
+      {recommended ? (
+        <div className="mt-3 rounded-xl border border-sage/25 bg-sage/10 px-3 py-2.5 text-xs leading-relaxed">
+          <p className="font-medium text-sage">Voltámos à linha estudada.</p>
+          <p className="mt-1 text-ink-muted">
+            Jogada recomendada do repertório:{' '}
+            <span className="font-mono font-semibold text-ink">{recommended.san}</span>. {recommended.reason}
+          </p>
+          <p className="mt-1 text-ink-faint">Joga esta jogada no tabuleiro. O treinador explica-a quando a fizeres.</p>
+        </div>
+      ) : !moveNumber ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">
           Estás a estudar o {course.title}. Faz uma jogada e o treinador explica a tua decisão, confirma se seguiste a
           linha estudada e indica o próximo objetivo.
@@ -97,6 +109,11 @@ export function CoachPanel({
           onReturn={onReturnToRepertoire}
           onExplore={onExploreAlternative}
         />
+      ) : exploring ? (
+        <p className="mt-3 rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
+          Fora da linha estudada: continuas a explorar fora do repertório {course.title}. O treinador continua a analisar
+          as tuas jogadas.
+        </p>
       ) : (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">
           Jogada do adversário sem ameaça imediata e sem mudança da linha estudada. Continua o plano do {course.title}.

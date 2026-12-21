@@ -4,7 +4,6 @@ import type { EngineScore } from '../engine/uci';
 import { pvToSan, whitePerspective } from '../engine/uci';
 import { classifyMove, type MoveQuality } from './coach';
 import type { PlayerColor } from '../types/chess';
-import type { PlayerLevel } from '../types/settings';
 import { getOpeningTree, mainMove, nodeForFen, positionKey, type OpeningNode, type TreeMove } from '../repertoire/tree';
 import type { CourseId } from '../repertoire/courses';
 import type { PlayedMove, RepertoireRecognition } from './openingRecognition';
@@ -66,6 +65,8 @@ export type TeachingDeviation = {
   preferred: string;
   /** O que muda com a alternativa escolhida. */
   consequence: string;
+  /** Explicação curta da jogada do repertório. */
+  expectedNote: string | null;
   /** A jogada recomendada é legal na posição antes da jogada do utilizador. */
   canReturn: boolean;
   explorationNote: string;
@@ -89,6 +90,8 @@ export type TeachingMessage = {
   repertoireStatusLabel: string;
   inRepertoire: boolean;
   exploring: boolean;
+  /** Aviso de exploração fora da linha estudada (visível enquanto durar a exploração). */
+  explorationNote: string | null;
   deviation: TeachingDeviation | null;
   sections: {
     why: string;
@@ -124,7 +127,6 @@ export type TeachUserMoveInput = {
   promotion?: string;
   mover: PlayerColor;
   courseId: CourseId;
-  level: PlayerLevel;
   /** Análise real da posição antes da jogada (lado a jogar = quem jogou). */
   before?: EngineAnalysis | null;
   /** Análise real da posição depois da jogada (lado a jogar = adversário). */
@@ -142,8 +144,6 @@ export type TeachOpponentMoveInput = {
   promotion?: string;
   mover: PlayerColor;
   courseId: CourseId;
-  before?: EngineAnalysis | null;
-  after?: EngineAnalysis | null;
   recognition?: RepertoireRecognition | null;
 };
 
@@ -286,11 +286,6 @@ function detectThreats(fenAfter: string, opponent: PlayerColor): string[] {
   return threats;
 }
 
-function moveIndices(recognition: RepertoireRecognition | null): { exploring: boolean; deviationBefore: boolean } {
-  if (!recognition) return { exploring: false, deviationBefore: false };
-  return { exploring: recognition.isExploring, deviationBefore: recognition.deviation !== null };
-}
-
 // ---------------------------------------------------------------------------
 // Classificação integrada: motor + repertório
 // ---------------------------------------------------------------------------
@@ -393,13 +388,17 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   const quality = resolveQuality({ verified, engineQuality, status });
   const qualityLabel = quality ? TEACHING_QUALITY_LABELS[quality] : null;
 
-  const { exploring: wasExploring } = moveIndices(input.recognition ?? null);
+  const wasExploring = input.recognition?.isExploring ?? false;
   const isDeviation = nodeBefore !== null && !mainline && !alternative;
   const exploring = wasExploring || isDeviation;
 
   const expectedMove = mainMove(nodeBefore);
-  const nextFacts = facts;
-  const isUserMove = true;
+  const baseExplorationNote = `Estás a explorar fora do repertório ${tree.title}. O treinador continua a analisar as tuas jogadas, mas já não é a linha estudada.`;
+  const explorationNote = isDeviation
+    ? baseExplorationNote
+    : wasExploring
+      ? `Continuas fora da linha estudada do ${tree.title}. O treinador analisa as tuas jogadas, mas já não seguem o repertório.`
+      : null;
 
   // --- Consequência real da jogada ---
   const factSentence = describeFacts(facts, input.mover);
@@ -429,7 +428,8 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       verified ? ` ${engineSentence}` : ' Sem avaliação do motor, classifico-a como jogável fora da linha estudada.'
     }`.trim();
   } else {
-    why = `${factSentence} ${engineSentence}${betterMove && quality !== 'excellent' ? ` O Stockfish prefere ${betterMove.san}.` : ''}`.trim();
+    const prefix = wasExploring ? `Continuas fora da linha estudada do ${tree.title}. ` : '';
+    why = `${prefix}${factSentence} ${engineSentence}${betterMove && quality !== 'excellent' ? ` O Stockfish prefere ${betterMove.san}.` : ''}`.trim();
   }
 
   // --- Objetivo estratégico ---
@@ -524,8 +524,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
         ? `A jogada do repertório é ${expectedMove.san}: ${expectedMove.note || nodeBefore.objective}`
         : 'Esta posição não tem jogada principal definida no repertório.',
       consequence,
+      expectedNote: expectedMove ? expectedMove.note || nodeBefore.objective : null,
       canReturn: expectedLegal,
-      explorationNote: `Estás a explorar fora do repertório ${tree.title}. O treinador continua a analisar as tuas jogadas, mas já não é a linha estudada.`,
+      explorationNote: baseExplorationNote,
     };
   }
 
@@ -581,19 +582,44 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     }
   }
 
-  const quick = [
-    mainline
-      ? `Boa: ${input.san} segue a linha ${tree.title}.`
-      : alternative
-        ? `${input.san} é uma alternativa conhecida do ${tree.title}.`
-        : deviation
-          ? `${deviation.message} ${deviation.cause}`
-          : `${sanTitle(input.san)}: ${factSentence}`,
-    qualityLabel ? `Classificação: ${qualityLabel}.` : '',
-    mainline || alternative ? purpose : deviation ? `A jogada da linha era ${deviation.expectedSan ?? 'outra'}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  let quick: string;
+  if (mainline) {
+    const followUp = nextExpected
+      ? `A seguir: ${nextExpected.san}${mainline.reply ? `, depois de ${mainline.reply.san}` : ''} — ${nextNode?.objective || nextExpected.note}`
+      : next;
+    quick = [
+      `Boa: ${input.san} segue a linha ${tree.title}.`,
+      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
+      mainline.note,
+      followUp,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  } else if (alternative) {
+    quick = [
+      `${input.san} é uma alternativa conhecida do ${tree.title}.`,
+      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
+      alternative.note,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  } else if (deviation) {
+    quick = [
+      `${deviation.message} ${deviation.cause}`,
+      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
+      `A jogada da linha era ${deviation.expectedSan ?? 'outra'}.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  } else {
+    quick = [
+      `${wasExploring ? `Fora da linha estudada. ` : ''}${factSentence}`,
+      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
+      next,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
 
   const detailed = [why, `Objetivo: ${purpose}`, `A seguir: ${next}`, watch ? `Atenção: ${watch}` : '']
     .filter(Boolean)
@@ -610,17 +636,18 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     courseId: tree.courseId,
     courseTitle: tree.title,
     mover: input.mover,
-    isUserMove,
-    san: nextFacts.san,
+    isUserMove: true,
+    san: facts.san,
     from: input.from,
     to: input.to,
-    title: `A tua jogada: ${nextFacts.san}`,
+    title: `A tua jogada: ${facts.san}`,
     quality,
     qualityLabel,
     repertoireStatus: status,
     repertoireStatusLabel: REPERTOIRE_STATUS_LABELS[status],
     inRepertoire: mainline !== null || alternative !== null || (Boolean(nodeBefore) && !isDeviation),
     exploring,
+    explorationNote: isDeviation || wasExploring ? explorationNote : null,
     deviation,
     sections: { why, purpose, next, watch },
     lines: { quick, detailed, deep },
@@ -633,10 +660,6 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     learningNote,
     followUp: isDeviation ? 'wait-for-user' : 'continue',
   };
-}
-
-function sanTitle(san: string): string {
-  return `A tua jogada ${san}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -677,6 +700,7 @@ export function teachOpponentMove(input: TeachOpponentMoveInput): TeachingMessag
   const nodeBefore = nodeForFen(tree, input.fenBefore);
   const nodeAfter = nodeForFen(tree, fenAfter);
   const expectedReply = nodeBefore?.expectedMoves[0]?.reply ?? null;
+  const exploring = input.recognition?.isExploring ?? false;
 
   const leftStudiedBranch = nodeBefore !== null && expectedReply !== null && expectedReply.san !== input.san;
   const repertoireNote: string | null =
@@ -730,7 +754,8 @@ export function teachOpponentMove(input: TeachOpponentMoveInput): TeachingMessag
     repertoireStatus: 'not-applicable',
     repertoireStatusLabel: 'Jogada do adversário',
     inRepertoire: nodeAfter !== null,
-    exploring: nodeAfter === null && nodeBefore !== null,
+    exploring,
+    explorationNote: null,
     deviation: null,
     sections: { why, purpose: 'Reagir à jogada do adversário sem perder o plano.', next, watch },
     lines,
@@ -778,6 +803,7 @@ export function teachLessonMilestone(input: LessonMilestoneInput): TeachingMessa
     repertoireStatusLabel: 'Lição concluída',
     inRepertoire: perfect,
     exploring: false,
+    explorationNote: null,
     deviation: null,
     sections: {
       why: `Concluíste ${input.totalPositions} posições do módulo ${input.lessonTitle}.`,
@@ -829,6 +855,7 @@ export function teachGameFinished(input: GameFinishedInput): TeachingMessage {
     repertoireStatusLabel: stayed ? 'Dentro do repertório' : 'Com desvios',
     inRepertoire: stayed,
     exploring: false,
+    explorationNote: null,
     deviation: null,
     sections: {
       why: quick,
@@ -846,10 +873,4 @@ export function teachGameFinished(input: GameFinishedInput): TeachingMessage {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Texto pronto para a interface conforme o nível de explicação
-// ---------------------------------------------------------------------------
 
-export function messageText(message: TeachingMessage, level: ExplanationLevel): string {
-  return message.lines[level];
-}
