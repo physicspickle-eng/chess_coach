@@ -9,5 +9,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // Os testes de integração renderizam o tabuleiro completo em jsdom.
+    testTimeout: 15000,
   },
 });

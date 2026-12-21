@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { SavedMove } from '../types/chess';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PlayerColor, SavedMove } from '../types/chess';
 import type { PlayerLevel } from '../types/settings';
 import { buildChessAt } from '../chess/rules/chessGame';
-import { explainMove, type MoveExplanation } from '../coach/coach';
+import { teachOpponentMove, teachUserMove, type TeachingMessage } from '../coach/teaching';
+import { trackRepertoire } from '../coach/openingRecognition';
+import { getOpeningTree } from '../repertoire/tree';
+import type { CourseId } from '../repertoire/courses';
+import type { CoachMemory } from '../storage/coachMemoryRepository';
 import { useEngine } from './useEngine';
 
 export type CoachState = {
-  /** Jogada explicada (1 = primeira jogada do histórico), ou null se estiver no início. */
+  /** Jogada analisada (1 = primeira jogada do histórico), ou null se estiver no início. */
   moveNumber: number | null;
   san: string | null;
-  explanation: MoveExplanation | null;
+  mover: PlayerColor | null;
+  isUserMove: boolean;
+  message: TeachingMessage | null;
   loading: boolean;
   error: string | null;
 };
@@ -17,21 +23,33 @@ export type CoachState = {
 const COACH_DEPTH = 10;
 
 /**
- * Explica a jogada que termina na posição mostrada (`viewIndex`).
- * Usa duas análises reais do Stockfish: a posição antes e depois da jogada.
+ * Ensina a partir da jogada que termina na posição mostrada (`viewIndex`).
+ * - Jogada do utilizador: explicação completa (UserMovePlayed / OpeningDeviationDetected).
+ * - Jogada do adversário: comentário curto só quando cria ameaça ou muda a linha (OpponentMovePlayed / TacticalThreatDetected).
+ * Usa o Stockfish real quando disponível; sem motor, marca a mensagem como orientação estratégica.
  */
 export function useCoach(params: {
   startFen: string;
   moves: SavedMove[];
   viewIndex: number;
   level: PlayerLevel;
+  courseId: CourseId;
+  userSide?: PlayerColor;
+  memory?: CoachMemory | null;
 }): CoachState {
-  const { startFen, moves, viewIndex, level } = params;
+  const { startFen, moves, viewIndex, level, courseId, userSide, memory } = params;
   const { analyze } = useEngine();
+  const memoryRef = useRef<CoachMemory | null>(memory ?? null);
+  useEffect(() => {
+    memoryRef.current = memory ?? null;
+  }, [memory]);
+
   const [state, setState] = useState<CoachState>({
     moveNumber: null,
     san: null,
-    explanation: null,
+    mover: null,
+    isUserMove: false,
+    message: null,
     loading: false,
     error: null,
   });
@@ -40,59 +58,121 @@ export function useCoach(params: {
 
   useEffect(() => {
     if (!move) {
-      setState({ moveNumber: null, san: null, explanation: null, loading: false, error: null });
+      setState({ moveNumber: null, san: null, mover: null, isUserMove: false, message: null, loading: false, error: null });
       return;
     }
     let cancelled = false;
-    setState({ moveNumber: viewIndex, san: move.san, explanation: null, loading: true, error: null });
+    const tree = getOpeningTree(courseId);
+    const side = userSide ?? tree.side;
+    let beforeChess;
+    try {
+      beforeChess = buildChessAt(startFen, moves, viewIndex - 1);
+    } catch (err) {
+      setState({
+        moveNumber: viewIndex,
+        san: move.san,
+        mover: null,
+        isUserMove: false,
+        message: null,
+        loading: false,
+        error: err instanceof Error ? err.message : 'Não foi possível reconstruir a posição.',
+      });
+      return;
+    }
+    const mover = beforeChess.turn() as PlayerColor;
+    const isUserMove = mover === side;
+    const fenBefore = beforeChess.fen();
+    let fenAfter: string;
+    try {
+      const afterChess = buildChessAt(startFen, moves, viewIndex);
+      fenAfter = afterChess.fen();
+    } catch (err) {
+      setState({
+        moveNumber: viewIndex,
+        san: move.san,
+        mover,
+        isUserMove,
+        message: null,
+        loading: false,
+        error: err instanceof Error ? err.message : 'A jogada não é legal nesta posição.',
+      });
+      return;
+    }
+
+    setState({ moveNumber: viewIndex, san: move.san, mover, isUserMove, message: null, loading: true, error: null });
+
+    const playedHistory = moves.slice(0, viewIndex).map((item) => ({
+      san: item.san,
+      from: item.from,
+      to: item.to,
+      promotion: item.promotion,
+    }));
+    const recognition = trackRepertoire({ courseId, startFen, moves: playedHistory });
+
     (async () => {
       try {
-        const beforeChess = buildChessAt(startFen, moves, viewIndex - 1);
-        const mover = beforeChess.turn();
-        const fenBefore = beforeChess.fen();
-        const afterChess = buildChessAt(startFen, moves, viewIndex);
-        const fenAfter = afterChess.fen();
-
-        const before = await analyze(fenBefore, { depth: COACH_DEPTH });
-        const after = before ? await analyze(fenAfter, { depth: COACH_DEPTH }) : null;
-        if (cancelled) return;
-        if (!before || !after) {
-          setState({
-            moveNumber: viewIndex,
+        if (!isUserMove) {
+          const message = teachOpponentMove({
+            fenBefore,
             san: move.san,
-            explanation: null,
-            loading: false,
-            error: 'O treinador precisa do motor Stockfish, que não está disponível neste ambiente.',
+            from: move.from,
+            to: move.to,
+            promotion: move.promotion,
+            mover,
+            courseId,
+            recognition,
           });
+          if (cancelled) return;
+          setState({ moveNumber: viewIndex, san: move.san, mover, isUserMove, message, loading: false, error: null });
           return;
         }
-        const explanation = explainMove({
+
+        const before = await analyze(fenBefore, { depth: COACH_DEPTH });
+        if (cancelled) return;
+        const after = before ? await analyze(fenAfter, { depth: COACH_DEPTH }) : null;
+        if (cancelled) return;
+        const message = teachUserMove({
           fenBefore,
           san: move.san,
           from: move.from,
           to: move.to,
           promotion: move.promotion,
           mover,
+          courseId,
           level,
           before,
           after,
+          recognition,
+          memory: memoryRef.current,
         });
-        setState({ moveNumber: viewIndex, san: move.san, explanation, loading: false, error: null });
+        if (cancelled) return;
+        setState({
+          moveNumber: viewIndex,
+          san: move.san,
+          mover,
+          isUserMove,
+          message,
+          loading: false,
+          error: message ? null : 'Não foi possível analisar esta jogada.',
+        });
       } catch (err) {
         if (cancelled) return;
         setState({
           moveNumber: viewIndex,
           san: move.san,
-          explanation: null,
+          mover,
+          isUserMove,
+          message: null,
           loading: false,
           error: err instanceof Error ? err.message : 'Não foi possível explicar a jogada.',
         });
       }
     })();
+
     return () => {
       cancelled = true;
     };
-  }, [startFen, moves, viewIndex, move, level, analyze]);
+  }, [startFen, moves, viewIndex, move, level, courseId, userSide, analyze]);
 
   return useMemo(() => state, [state]);
 }

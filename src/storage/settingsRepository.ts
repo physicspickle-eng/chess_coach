@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   highlightLastMove: true,
   showCoordinates: true,
   showAnimations: true,
+  activeCourseId: 'london',
 };
 
 export async function loadSettings(): Promise<Settings> {

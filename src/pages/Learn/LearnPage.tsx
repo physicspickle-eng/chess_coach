@@ -5,6 +5,8 @@ import { PhaseBadge } from '../../components/common/PhaseBadge';
 import { LessonPlayer } from '../../components/learn/LessonPlayer';
 import { COURSES, courseHref, courseProgress, findCourse, lessonHref, type CourseId } from '../../repertoire/courses';
 import { useLessonProgress } from '../../hooks/useLessonProgress';
+import { useCoachMemory } from '../../hooks/useCoachMemory';
+import { revisionRecommendations } from '../../storage/coachMemoryRepository';
 
 const LEARNING_MODES = [
   {
@@ -24,8 +26,18 @@ const LEARNING_MODES = [
 export function LearnPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { progress, loaded, completeLesson } = useLessonProgress();
+  const { memory } = useCoachMemory();
 
   const course = findCourse(searchParams.get('curso'));
+  const recommendations = revisionRecommendations(
+    memory,
+    course.lessons.map((lesson) => ({
+      id: lesson.id,
+      number: lesson.number,
+      title: lesson.title,
+      stepIds: lesson.steps.map((item) => item.id),
+    })),
+  );
   const selectedId = searchParams.get('modulo');
   const selectedIndex = course.lessons.findIndex((lesson) => lesson.id === selectedId);
   const selected = selectedIndex >= 0 ? course.lessons[selectedIndex] : null;
@@ -54,10 +66,12 @@ export function LearnPage() {
         />
         <LessonPlayer
           key={selected.id}
+          courseId={course.id}
           lesson={selected}
           totalModules={course.lessons.length}
           completed={Boolean(progress[selected.id]?.completed)}
           hasNext={Boolean(next)}
+          nextLessonTitle={next?.title ?? null}
           onComplete={(score, total) => completeLesson(selected.id, score, total)}
           onExit={() => openLesson(null)}
           onNextLesson={() => next && openLesson(next.id)}
@@ -125,6 +139,29 @@ export function LearnPage() {
           ))}
         </ol>
       </section>
+
+      {recommendations.length > 0 && (
+        <section className="card card-pad mb-6" aria-labelledby="revision-title">
+          <h2 id="revision-title" className="text-sm font-semibold text-ink">
+            Revisão recomendada
+          </h2>
+          <p className="mt-1.5 text-xs text-ink-muted">
+            Sugestões baseadas nas posições onde erraste neste dispositivo.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {recommendations.map((item) => (
+              <li key={item.lessonId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-ink-muted">
+                  <span className="font-medium text-ink">{item.title}</span> — {item.reason}
+                </span>
+                <Link to={lessonHref(course.id, item.lessonId)} className="btn-secondary text-xs">
+                  Rever módulo
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="modules-title" className="mb-6">
         <div className="mb-3 flex items-center justify-between gap-2">

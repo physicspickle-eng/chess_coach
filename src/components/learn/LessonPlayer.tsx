@@ -1,39 +1,129 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import { ArrowLeft, ArrowRight, Check, Eye, Lightbulb, RotateCcw, X } from 'lucide-react';
+import type { Arrow } from 'react-chessboard';
+import { ArrowLeft, ArrowRight, Check, Eye, Lightbulb, Pause, Play as PlayIcon, RotateCcw, X } from 'lucide-react';
 import { ChessBoardView } from '../chessboard/ChessBoardView';
 import { PhaseBadge } from '../common/PhaseBadge';
+import { TeachingMessageView } from '../coach/TeachingMessageView';
 import { legalTargetSquares } from '../../chess/rules/chessGame';
 import type { Lesson } from '../../repertoire/types';
+import type { CourseId } from '../../repertoire/courses';
+import { getOpeningTree, lessonEdge, nodeForFen, positionKey } from '../../repertoire/tree';
+import {
+  teachLessonMilestone,
+  teachUserMove,
+  type ExplanationLevel,
+  type TeachingMessage,
+} from '../../coach/teaching';
+import { useEngine } from '../../hooks/useEngine';
+import { useSettings } from '../../hooks/useSettings';
+import { useCoachMemory } from '../../hooks/useCoachMemory';
+import {
+  recordCourseStudied,
+  recordDeviation,
+  recordPositionAttempt,
+} from '../../storage/coachMemoryRepository';
 
 type Stage = 'theory' | 'steps' | 'quiz' | 'done';
 
 type LessonPlayerProps = {
+  courseId: CourseId;
   lesson: Lesson;
   /** Número total de módulos do curso. */
   totalModules: number;
   completed: boolean;
   hasNext: boolean;
+  nextLessonTitle?: string | null;
   onComplete: (quizScore: number, quizTotal: number) => Promise<void>;
   onExit: () => void;
   onNextLesson: () => void;
 };
 
-/** Player de um módulo: teoria, posições interativas, teste e conclusão. */
-export function LessonPlayer({ lesson, totalModules, completed, hasNext, onComplete, onExit, onNextLesson }: LessonPlayerProps) {
+const LESSON_DEPTH = 10;
+/** Tempo para ler a confirmação rápida antes de avançar automaticamente. */
+const AUTO_ADVANCE_MS = 3600;
+const REPLAY_REPLY_MS = 700;
+const EXPLORE_ADVANCE_MS = 2200;
+
+/** Player de um módulo: lição contínua com treinador pessoal. */
+export function LessonPlayer({
+  courseId,
+  lesson,
+  totalModules,
+  completed,
+  hasNext,
+  nextLessonTitle,
+  onComplete,
+  onExit,
+  onNextLesson,
+}: LessonPlayerProps) {
   const sideLabel = lesson.side === 'w' ? 'brancas' : 'pretas';
+  const { settings } = useSettings();
+  const { analyze } = useEngine();
+  const { memory, update: updateMemory } = useCoachMemory({ reactive: false });
+  const tree = useMemo(() => getOpeningTree(courseId), [courseId]);
+
   const [stage, setStage] = useState<Stage>('theory');
   const [practice, setPractice] = useState(false);
 
-  // Posições
+  // Posição
   const [stepIndex, setStepIndex] = useState(0);
   const step = lesson.steps[stepIndex];
+  const edge = useMemo(() => (step ? lessonEdge(tree, step.fen, step.expected) : null), [tree, step]);
   const [fen, setFen] = useState(step.fen);
   const [selected, setSelected] = useState<string | null>(null);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [solved, setSolved] = useState(false);
   const [wrong, setWrong] = useState(0);
   const [hintShown, setHintShown] = useState(false);
+
+  // Lição contínua + treinador
+  const [message, setMessage] = useState<TeachingMessage | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [level, setLevel] = useState<ExplanationLevel>('quick');
+  const [showRecommended, setShowRecommended] = useState(false);
+  const [exploring, setExploring] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [pendingAdvance, setPendingAdvance] = useState(false);
+  const [exploreNote, setExploreNote] = useState<string | null>(null);
+  const [milestone, setMilestone] = useState<TeachingMessage | null>(null);
+
+  const timers = useRef<number[]>([]);
+  const runId = useRef(0);
+  const pausedRef = useRef(false);
+  const memoryRef = useRef(memory);
+  const pendingActionRef = useRef<(() => void) | null>(null);
+  const deviationCountRef = useRef(0);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    memoryRef.current = memory;
+  }, [memory]);
+
+  const clearTimers = useCallback(() => {
+    for (const id of timers.current) window.clearTimeout(id);
+    timers.current = [];
+  }, []);
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timers.current = timers.current.filter((timer) => timer !== id);
+      fn();
+    }, ms);
+    timers.current.push(id);
+  }, []);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
+
+  // Regista o curso/lição estudados (memória local).
+  useEffect(() => {
+    void updateMemory((current) => recordCourseStudied(current, { courseId, lessonId: lesson.id })).catch(
+      () => undefined,
+    );
+  }, [courseId, lesson.id, updateMemory]);
 
   // Teste
   const [answers, setAnswers] = useState<(number | null)[]>(() => lesson.quiz.map(() => null));
@@ -42,16 +132,19 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const legalTargets = useMemo(() => {
-    if (solved || !selected) return [];
+    if (solved || exploring || wrong > 0 || !selected) return [];
     try {
       return legalTargetSquares(new Chess(fen), selected);
     } catch {
       return [];
     }
-  }, [fen, selected, solved]);
+  }, [fen, selected, solved, exploring, wrong]);
 
   const startStep = useCallback(
-    (index: number) => {
+    (index: number, options?: { explorationNote?: string | null }) => {
+      clearTimers();
+      runId.current += 1;
+      pendingActionRef.current = null;
       setStepIndex(index);
       setFen(lesson.steps[index].fen);
       setSelected(null);
@@ -59,13 +152,199 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
       setSolved(false);
       setWrong(0);
       setHintShown(false);
+      setMessage(null);
+      setAnalyzing(false);
+      setShowRecommended(false);
+      setExploring(false);
+      setPendingAdvance(false);
+      setExploreNote(options?.explorationNote ?? null);
     },
-    [lesson],
+    [lesson, clearTimers],
+  );
+
+  const goToQuiz = useCallback(() => {
+    const finishMessage = teachLessonMilestone({
+      courseId,
+      lessonTitle: lesson.title,
+      nextLessonTitle: hasNext ? nextLessonTitle ?? 'Próximo módulo' : null,
+      solvedPositions: lesson.steps.length,
+      totalPositions: lesson.steps.length,
+      deviations: deviationCountRef.current,
+    });
+    setMilestone(finishMessage);
+    setAnswers(lesson.quiz.map(() => null));
+    setSubmitted(false);
+    setStage('quiz');
+  }, [courseId, lesson, hasNext, nextLessonTitle]);
+
+  const runPending = useCallback(() => {
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    setPendingAdvance(false);
+    action?.();
+  }, []);
+
+  /** Analisa qualquer jogada legal do utilizador: confirma ou avisa que saiu do repertório. */
+  const attemptUserMove = useCallback(
+    (
+      beforeFen: string,
+      move: { san: string; from: string; to: string; promotion?: string; after: string },
+    ) => {
+      if (!step) return;
+      const run = runId.current + 1;
+      runId.current = run;
+      pendingActionRef.current = null;
+      const isExpected = move.san === step.expected;
+      const memorySnapshot = memoryRef.current;
+
+      if (isExpected) {
+        setFen(move.after);
+        setLastMove({ from: move.from, to: move.to });
+        setSelected(null);
+        setSolved(true);
+        setWrong(0);
+        setShowRecommended(false);
+        setMessage(null);
+        setAnalyzing(true);
+        setPendingAdvance(false);
+        void updateMemory((current) =>
+          recordPositionAttempt(current, { stepId: step.id, correct: true, concept: step.id }),
+        ).catch(() => undefined);
+
+        void analyze(beforeFen, { depth: LESSON_DEPTH }).then(async (beforeAnalysis) => {
+          if (run !== runId.current) return;
+          const afterAnalysis = beforeAnalysis ? await analyze(move.after, { depth: LESSON_DEPTH }) : null;
+          if (run !== runId.current) return;
+          const built = teachUserMove({
+            fenBefore: beforeFen,
+            san: move.san,
+            from: move.from,
+            to: move.to,
+            promotion: move.promotion,
+            mover: lesson.side,
+            courseId,
+            level: settings.level,
+            before: beforeAnalysis,
+            after: afterAnalysis,
+            memory: memorySnapshot,
+          });
+          setAnalyzing(false);
+          setMessage(built);
+
+          const nextIndex = stepIndex + 1;
+          const advance = () => {
+            if (run !== runId.current) return;
+            const nextStep = lesson.steps[nextIndex];
+            if (!nextStep) {
+              goToQuiz();
+              return;
+            }
+            const reply = edge?.reply ?? null;
+            const linked = reply && positionKey(reply.fen) === positionKey(nextStep.fen) ? reply : null;
+            if (linked) {
+              setFen(linked.fen);
+              setLastMove({ from: linked.from, to: linked.to });
+              pendingActionRef.current = () => {
+                if (run !== runId.current) return;
+                startStep(nextIndex);
+              };
+              if (pausedRef.current) {
+                setPendingAdvance(true);
+              } else {
+                schedule(() => runPending(), REPLAY_REPLY_MS);
+              }
+            } else {
+              startStep(nextIndex);
+            }
+          };
+          if (pausedRef.current) {
+            pendingActionRef.current = advance;
+            setPendingAdvance(true);
+          } else {
+            pendingActionRef.current = advance;
+            schedule(() => runPending(), AUTO_ADVANCE_MS);
+          }
+        });
+        return;
+      }
+
+      // Jogada legal fora da linha estudada: nunca altera a posição automaticamente.
+      deviationCountRef.current += 1;
+      setFen(move.after);
+      setLastMove({ from: move.from, to: move.to });
+      setSelected(null);
+      setWrong((count) => count + 1);
+      setSolved(false);
+      setExploring(false);
+      setShowRecommended(false);
+      setMessage(null);
+      setAnalyzing(true);
+      setPendingAdvance(false);
+
+      const nodeBefore = nodeForFen(tree, beforeFen);
+      const nodeKey = nodeBefore ? nodeBefore.key : positionKey(beforeFen);
+      void updateMemory((current) =>
+        recordDeviation(
+          recordPositionAttempt(current, { stepId: step.id, correct: false, concept: step.id }),
+          { key: nodeKey, expectedSan: step.expected },
+        ),
+      ).catch(() => undefined);
+
+      void analyze(beforeFen, { depth: LESSON_DEPTH }).then(async (beforeAnalysis) => {
+        if (run !== runId.current) return;
+        const afterAnalysis = beforeAnalysis ? await analyze(move.after, { depth: LESSON_DEPTH }) : null;
+        if (run !== runId.current) return;
+        const built = teachUserMove({
+          fenBefore: beforeFen,
+          san: move.san,
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion,
+          mover: lesson.side,
+          courseId,
+          level: settings.level,
+          before: beforeAnalysis,
+          after: afterAnalysis,
+          memory: memorySnapshot,
+        });
+        setAnalyzing(false);
+        setMessage(built);
+      });
+    },
+    [step, stepIndex, lesson, courseId, settings.level, edge, tree, analyze, schedule, startStep, goToQuiz, runPending, updateMemory],
+  );
+
+  const tryPlayMove = useCallback(
+    (from: string, to: string): boolean => {
+      if (solved || exploring || wrong > 0) return false;
+      let chess: Chess;
+      try {
+        chess = new Chess(fen);
+      } catch {
+        return false;
+      }
+      try {
+        const move = chess.move({ from, to, promotion: 'q' });
+        setSelected(null);
+        attemptUserMove(fen, {
+          san: move.san,
+          from: move.from,
+          to: move.to,
+          promotion: move.promotion,
+          after: move.after,
+        });
+        return true;
+      } catch {
+        setSelected(null);
+        return false;
+      }
+    },
+    [fen, solved, exploring, wrong, attemptUserMove],
   );
 
   const handleSquareClick = useCallback(
     (square: string) => {
-      if (solved) return;
+      if (solved || exploring || wrong > 0) return;
       let chess: Chess;
       try {
         chess = new Chess(fen);
@@ -77,21 +356,7 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
         return;
       }
       if (selected && legalTargets.includes(square)) {
-        try {
-          const move = chess.move({ from: selected, to: square, promotion: 'q' });
-          if (move.san === step.expected) {
-            setFen(move.after);
-            setLastMove({ from: move.from, to: move.to });
-            setSelected(null);
-            setSolved(true);
-            setWrong(0);
-          } else {
-            setSelected(null);
-            setWrong((count) => count + 1);
-          }
-        } catch {
-          setSelected(null);
-        }
+        tryPlayMove(selected, square);
         return;
       }
       const piece = chess.get(square as Parameters<Chess['get']>[0]);
@@ -101,44 +366,70 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
         setSelected(null);
       }
     },
-    [fen, legalTargets, selected, solved, step.expected],
+    [fen, legalTargets, selected, solved, exploring, wrong, tryPlayMove],
   );
 
   const handleMove = useCallback(
-    (from: string, to: string): boolean => {
-      if (solved) return false;
-      const chess = new Chess(fen);
-      try {
-        const move = chess.move({ from, to, promotion: 'q' });
-        if (move.san === step.expected) {
-          setFen(move.after);
-          setLastMove({ from: move.from, to: move.to });
-          setSelected(null);
-          setSolved(true);
-          setWrong(0);
-        } else {
-          setSelected(null);
-          setWrong((count) => count + 1);
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [fen, solved, step.expected],
+    (from: string, to: string): boolean => tryPlayMove(from, to),
+    [tryPlayMove],
   );
 
-  const nextStep = () => {
-    if (stepIndex + 1 < lesson.steps.length) {
-      startStep(stepIndex + 1);
+  /** Volta à posição estudada e mostra a jogada recomendada. O utilizador decide quando a joga. */
+  const handleReturnToRepertoire = useCallback(() => {
+    clearTimers();
+    runId.current += 1;
+    pendingActionRef.current = null;
+    setFen(step.fen);
+    setLastMove(null);
+    setSelected(null);
+    setSolved(false);
+    setWrong(0);
+    setExploring(false);
+    setAnalyzing(false);
+    setMessage(null);
+    setPendingAdvance(false);
+    setShowRecommended(true);
+  }, [step, clearTimers]);
+
+  /** Continua com a alternativa do utilizador, marcando que está fora da linha estudada. */
+  const handleExploreAlternative = useCallback(() => {
+    if (!message?.deviation) return;
+    const note = message.deviation.explorationNote;
+    setExploring(true);
+    setExploreNote(note);
+    const run = runId.current;
+    const nextIndex = stepIndex + 1;
+    const advance = () => {
+      if (run !== runId.current) return;
+      if (nextIndex < lesson.steps.length) {
+        startStep(nextIndex, { explorationNote: note });
+      } else {
+        goToQuiz();
+      }
+    };
+    pendingActionRef.current = advance;
+    if (pausedRef.current) {
+      setPendingAdvance(true);
     } else {
-      setAnswers(lesson.quiz.map(() => null));
-      setSubmitted(false);
-      setStage('quiz');
+      schedule(() => runPending(), EXPLORE_ADVANCE_MS);
     }
-  };
+  }, [message, stepIndex, lesson.steps.length, startStep, goToQuiz, schedule, runPending]);
+
+  const handlePauseToggle = useCallback(() => {
+    if (!paused) {
+      setPaused(true);
+      clearTimers();
+      if (pendingActionRef.current) setPendingAdvance(true);
+    } else {
+      setPaused(false);
+      if (pendingActionRef.current) runPending();
+    }
+  }, [paused, clearTimers, runPending]);
 
   const restartSteps = () => {
+    deviationCountRef.current = 0;
+    setMilestone(null);
+    setExploreNote(null);
     startStep(0);
     setStage('steps');
   };
@@ -161,6 +452,33 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
       setSaving(false);
     }
   };
+
+  const boardArrows = useMemo<Arrow[]>(() => {
+    const list: Arrow[] = [];
+    const push = (from: string, to: string, color: string) => {
+      if (!from || !to || from === to) return;
+      if (list.some((arrow) => arrow.startSquare === from && arrow.endSquare === to)) return;
+      list.push({ startSquare: from, endSquare: to, color });
+    };
+    if (showRecommended && edge) push(edge.from, edge.to, '#9bcb91');
+    if (message?.arrows) {
+      for (const arrow of message.arrows) {
+        const color =
+          arrow.kind === 'repertoire'
+            ? '#9bcb91'
+            : arrow.kind === 'better'
+              ? '#91b9dc'
+              : arrow.kind === 'threat'
+                ? '#d98282'
+                : '#b7d7a8';
+        push(arrow.from, arrow.to, color);
+      }
+    }
+    return list;
+  }, [message, showRecommended, edge]);
+
+  const awaitingChoice = Boolean(message?.deviation?.detected) && !exploring;
+  const boardInteractive = !solved && !exploring && wrong === 0;
 
   return (
     <div className="space-y-5">
@@ -234,7 +552,7 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <span className="text-xs text-ink-faint">
-              Critério de conclusão: acertar em todas as posições e no teste de compreensão.
+              O treinador explica cada jogada e avança sozinho. Podes pausar quando quiseres.
             </span>
           </div>
         </section>
@@ -248,26 +566,41 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
                 <h3 id="steps-title" className="text-sm font-semibold text-ink">
                   Posição {stepIndex + 1} de {lesson.steps.length}
                 </h3>
-                <div className="inline-flex rounded-xl border border-line bg-surface-3/50 p-1" role="group" aria-label="Modo de prática">
-                  <button
-                    type="button"
-                    aria-pressed={!practice}
-                    className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                      !practice ? 'bg-sage/15 text-sage' : 'text-ink-muted hover:text-ink'
-                    }`}
-                    onClick={() => setPractice(false)}
-                  >
-                    Aprender
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={practice}
-                    className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
-                      practice ? 'bg-sage/15 text-sage' : 'text-ink-muted hover:text-ink'
-                    }`}
-                    onClick={() => setPractice(true)}
-                  >
-                    Praticar
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-line bg-surface-3/50 p-1" role="group" aria-label="Modo de prática">
+                    <button
+                      type="button"
+                      aria-pressed={!practice}
+                      className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        !practice ? 'bg-sage/15 text-sage' : 'text-ink-muted hover:text-ink'
+                      }`}
+                      onClick={() => setPractice(false)}
+                    >
+                      Aprender
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={practice}
+                      className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        practice ? 'bg-sage/15 text-sage' : 'text-ink-muted hover:text-ink'
+                      }`}
+                      onClick={() => setPractice(true)}
+                    >
+                      Praticar
+                    </button>
+                  </div>
+                  <button type="button" className="btn-ghost text-xs" onClick={handlePauseToggle}>
+                    {paused ? (
+                      <>
+                        <PlayIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        Retomar
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                        Pausar
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -279,11 +612,17 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
                 </p>
               </div>
 
+              {exploreNote && (
+                <p className="mt-2 rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
+                  Fora da linha estudada: {exploreNote}
+                </p>
+              )}
+
               <div className="mx-auto mt-4 w-full max-w-[min(100%,560px)]">
                 <ChessBoardView
                   fen={fen}
                   orientation={lesson.side}
-                  interactive={!solved}
+                  interactive={boardInteractive}
                   selectedSquare={selected}
                   legalTargets={legalTargets}
                   lastMove={lastMove}
@@ -294,6 +633,7 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
                   showAnimations
                   onSquareClick={handleSquareClick}
                   onMove={handleMove}
+                  arrows={boardArrows}
                 />
               </div>
 
@@ -303,8 +643,21 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
                     <p role="status" className="text-xs text-positive">
                       <Check className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
                       Posição resolvida: <span className="font-mono font-semibold">{step.expected}</span>
+                      <span className="ml-2 text-ink-faint">
+                        {paused && pendingAdvance
+                          ? 'Em pausa. Continua quando quiseres.'
+                          : analyzing
+                            ? 'A analisar a tua jogada…'
+                            : 'A avançar sozinho para a próxima posição…'}
+                      </span>
                     </p>
                     <div className="flex items-center gap-2">
+                      {pendingAdvance && (
+                        <button type="button" className="btn-primary text-xs" onClick={runPending}>
+                          Continuar
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-ghost text-xs"
@@ -315,17 +668,17 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Repetir posição
                       </button>
-                      <button type="button" className="btn-primary text-xs" onClick={nextStep}>
-                        {stepIndex + 1 < lesson.steps.length ? 'Próxima posição' : 'Ir para o teste'}
-                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                      </button>
                     </div>
                   </div>
+                ) : awaitingChoice ? (
+                  <p className="border-t border-line pt-4 text-xs text-warn">
+                    A tua jogada saiu da linha estudada. No painel do treinador, escolhe voltar ao repertório ou explorar
+                    a tua alternativa.
+                  </p>
                 ) : (
                   <p className="border-t border-line pt-4 text-xs text-ink-faint">
-                    {wrong > 0
-                      ? 'Essa jogada não é a melhor nesta posição. Revê a ideia e tenta outra vez.'
-                      : 'Clica numa peça e move-a para a casa que te parece melhor. O tabuleiro valida as regras.'}
+                    Clica numa peça e move-a para a casa que te parece melhor. O treinador responde à tua jogada e
+                    avança sozinho.
                   </p>
                 )}
               </div>
@@ -334,44 +687,78 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
 
           <aside className="space-y-4 lg:col-span-5" aria-label="Mesa do treinador">
             <section className="card card-pad" aria-labelledby="coach-desk-title">
-              <p className="eyebrow">Mesa do treinador</p>
-              <h3 id="coach-desk-title" className="mt-1.5 text-base font-semibold text-ink">
-                {practice ? `Encontra a melhor jogada das ${sideLabel}` : 'Objetivo desta posição'}
-              </h3>
-              <p className="mt-2 font-serif text-[15px] leading-relaxed text-ink-muted italic">
-                {practice
-                  ? 'Sem indicação direta do objetivo. Usa a pista só se precisares e repete a posição se falhares.'
-                  : step.prompt}
-              </p>
-
-              <div className="mt-5 border-t border-line pt-4">
-                <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-faint uppercase">Pista progressiva</p>
-                {hintShown ? (
-                  <p className="mt-2 text-sm leading-relaxed text-ink-muted">{step.hint}</p>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-secondary mt-2 text-xs"
-                    onClick={() => setHintShown(true)}
-                    disabled={solved}
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="eyebrow">Mesa do treinador</p>
+                  <h3 id="coach-desk-title" className="mt-1.5 text-base font-semibold text-ink">
+                    {practice ? `Encontra a melhor jogada das ${sideLabel}` : 'Objetivo desta posição'}
+                  </h3>
+                </div>
+                {message?.repertoireStatusLabel && message.isUserMove && (
+                  <PhaseBadge
+                    phase={message.repertoireStatusLabel}
+                    tone={message.deviation?.detected ? 'warn' : 'positive'}
                   >
-                    <Lightbulb className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
-                    Ver pista
-                  </button>
+                    {message.repertoireStatusLabel}
+                  </PhaseBadge>
                 )}
               </div>
 
-              {solved && (
-                <div className="mt-5 border-l-2 border-l-sage pl-4">
-                  <p className="text-[10px] font-semibold tracking-[0.16em] text-sage uppercase">Ideia estratégica</p>
-                  <p className="mt-1.5 font-serif text-[15px] leading-relaxed text-ink">{step.feedback}</p>
+              {!message && !analyzing && (
+                <p className="mt-2 font-serif text-[15px] leading-relaxed text-ink-muted italic">
+                  {practice
+                    ? 'Sem indicação direta do objetivo. Usa a pista só se precisares.'
+                    : step.prompt}
+                </p>
+              )}
+
+              {analyzing && (
+                <div className="mt-4 space-y-2" role="status">
+                  <div className="skeleton h-3.5 w-2/3" />
+                  <div className="skeleton h-3 w-full" />
+                  <p className="pt-1 text-xs text-ink-faint">A analisar a tua jogada…</p>
                 </div>
               )}
 
-              {!solved && wrong > 0 && (
-                <p role="alert" className="mt-5 rounded-xl border border-warn/25 bg-warn-soft px-3 py-2.5 text-xs leading-relaxed text-warn">
-                  Essa jogada não é a melhor nesta posição. Não é um erro definitivo: pensa no objetivo e tenta outra vez.
-                </p>
+              {showRecommended && edge && !message && (
+                <div className="mt-3 rounded-xl border border-sage/25 bg-sage/10 px-3 py-2.5 text-xs leading-relaxed">
+                  <p className="font-medium text-sage">Voltámos à posição estudada.</p>
+                  <p className="mt-1 text-ink-muted">
+                    Jogada recomendada do repertório:{' '}
+                    <span className="font-mono font-semibold text-ink">{edge.san}</span>. {nodeForFen(tree, step.fen)?.plan ?? edge.note}
+                  </p>
+                  <p className="mt-1 text-ink-faint">Joga esta jogada no tabuleiro. O treinador explica-a quando a fizeres.</p>
+                </div>
+              )}
+
+              {message && (
+                <TeachingMessageView
+                  message={message}
+                  level={level}
+                  onLevelChange={setLevel}
+                  showDeviationActions={!exploring}
+                  onReturn={handleReturnToRepertoire}
+                  onExplore={handleExploreAlternative}
+                />
+              )}
+
+              {!message && !analyzing && (
+                <div className="mt-5 border-t border-line pt-4">
+                  <p className="text-[10px] font-semibold tracking-[0.16em] text-ink-faint uppercase">Pista progressiva</p>
+                  {hintShown ? (
+                    <p className="mt-2 text-sm leading-relaxed text-ink-muted">{step.hint}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-secondary mt-2 text-xs"
+                      onClick={() => setHintShown(true)}
+                      disabled={solved || wrong > 0}
+                    >
+                      <Lightbulb className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+                      Ver pista
+                    </button>
+                  )}
+                </div>
               )}
             </section>
 
@@ -410,6 +797,14 @@ export function LessonPlayer({ lesson, totalModules, completed, hasNext, onCompl
           <p className="mt-1.5 text-sm text-ink-muted">
             Responde a todas as perguntas. Precisas de todas certas para concluir o módulo.
           </p>
+
+          {milestone && (
+            <div className="mt-4 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
+              <p className="text-xs font-semibold tracking-[0.12em] text-sage uppercase">Marco do módulo</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{milestone.lines.detailed}</p>
+              {milestone.learningNote && <p className="mt-1.5 text-xs text-ink-faint">{milestone.learningNote}</p>}
+            </div>
+          )}
 
           <form
             className="mt-5 space-y-5"

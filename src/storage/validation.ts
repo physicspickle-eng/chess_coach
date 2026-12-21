@@ -47,5 +47,8 @@ export function sanitizeSettings(value: unknown): Partial<Settings> {
   for (const key of ['showLegalMoves', 'highlightLastMove', 'showCoordinates', 'showAnimations'] as const) {
     if (typeof value[key] === 'boolean') clean[key] = value[key] as boolean;
   }
+  if (value.activeCourseId === 'london' || value.activeCourseId === 'caro-kann' || value.activeCourseId === 'slav') {
+    clean.activeCourseId = value.activeCourseId;
+  }
   return clean;
 }

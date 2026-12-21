@@ -83,4 +83,5 @@ export async function eraseAllData(): Promise<void> {
   await db.delete('kv', 'lesson-progress');
   await db.delete('kv', 'tactics-progress');
   await db.delete('kv', 'game-reviews');
+  await db.delete('kv', 'coach-memory');
 }

@@ -2,34 +2,39 @@ import { GraduationCap, Sparkles } from 'lucide-react';
 import { PhaseBadge } from '../common/PhaseBadge';
 import { Toggle } from '../common/Toggle';
 import type { CoachState } from '../../hooks/useCoach';
-import type { MoveQuality } from '../../coach/coach';
 import { QUALITY_THRESHOLDS } from '../../coach/coach';
+import type { ExplanationLevel } from '../../coach/teaching';
+import { COURSES, type CourseId } from '../../repertoire/courses';
+import { TeachingMessageView } from './TeachingMessageView';
 
 type CoachPanelProps = {
   coach: CoachState;
+  courseId: CourseId;
+  onChangeCourse: (courseId: CourseId) => void;
   showArrows: boolean;
   onToggleArrows: (value: boolean) => void;
+  level: ExplanationLevel;
+  onLevelChange: (level: ExplanationLevel) => void;
+  onReturnToRepertoire: () => void;
+  onExploreAlternative: () => void;
+  deviationActionsVisible: boolean;
 };
 
-const QUALITY_TONES: Record<MoveQuality, 'positive' | 'warn' | 'neutral'> = {
-  best: 'positive',
-  good: 'positive',
-  inaccuracy: 'warn',
-  mistake: 'warn',
-  blunder: 'warn',
-};
-
-const QUALITY_ACCENT: Record<MoveQuality, string> = {
-  best: 'border-l-positive',
-  good: 'border-l-sage',
-  inaccuracy: 'border-l-warn',
-  mistake: 'border-l-danger',
-  blunder: 'border-l-danger',
-};
-
-/** Explicação pedagógica da jogada atual, com dados reais do Stockfish. */
-export function CoachPanel({ coach, showArrows, onToggleArrows }: CoachPanelProps) {
-  const { moveNumber, san, explanation, loading, error } = coach;
+/** Treinador pessoal: explica as jogadas do utilizador e segue o repertório em estudo. */
+export function CoachPanel({
+  coach,
+  courseId,
+  onChangeCourse,
+  showArrows,
+  onToggleArrows,
+  level,
+  onLevelChange,
+  onReturnToRepertoire,
+  onExploreAlternative,
+  deviationActionsVisible,
+}: CoachPanelProps) {
+  const { moveNumber, san, message, loading, error } = coach;
+  const course = COURSES.find((item) => item.id === courseId) ?? COURSES[0];
 
   return (
     <section className="card card-pad" aria-labelledby="coach-title">
@@ -38,16 +43,36 @@ export function CoachPanel({ coach, showArrows, onToggleArrows }: CoachPanelProp
           <Sparkles className="h-4 w-4 text-sage" aria-hidden="true" />
           Treinador
         </h2>
-        {explanation && (
-          <PhaseBadge phase={explanation.qualityLabel} tone={QUALITY_TONES[explanation.quality]}>
-            {explanation.qualityLabel}
+        {message?.qualityLabel && message.isUserMove && (
+          <PhaseBadge
+            phase={message.qualityLabel}
+            tone={message.quality === 'mistake' || message.quality === 'blunder' ? 'warn' : 'positive'}
+          >
+            {message.qualityLabel}
           </PhaseBadge>
         )}
       </div>
 
+      <label className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-muted">
+        <span>Repertório em estudo</span>
+        <select
+          aria-label="Repertório em estudo"
+          value={courseId}
+          onChange={(event) => onChangeCourse(event.target.value as CourseId)}
+          className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink"
+        >
+          {COURSES.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.title} ({item.sideLabel})
+            </option>
+          ))}
+        </select>
+      </label>
+
       {!moveNumber ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-          Faz uma jogada e o treinador explica-a: o objetivo imediato, o plano estratégico e o resultado no Stockfish.
+          Estás a estudar o {course.title}. Faz uma jogada e o treinador explica a tua decisão, confirma se seguiste a
+          linha estudada e indica o próximo objetivo.
         </p>
       ) : loading ? (
         <div className="mt-4 space-y-2" role="status">
@@ -59,33 +84,29 @@ export function CoachPanel({ coach, showArrows, onToggleArrows }: CoachPanelProp
             {san ? ` (${san})` : ''} com o Stockfish…
           </p>
         </div>
-      ) : error || !explanation ? (
+      ) : error ? (
         <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
-          {error ?? 'Não foi possível explicar esta jogada.'}
+          {error}
         </p>
+      ) : message ? (
+        <TeachingMessageView
+          message={message}
+          level={level}
+          onLevelChange={onLevelChange}
+          showDeviationActions={deviationActionsVisible}
+          onReturn={onReturnToRepertoire}
+          onExplore={onExploreAlternative}
+        />
       ) : (
-        <div className={`mt-4 space-y-4 border-l-2 pl-4 ${QUALITY_ACCENT[explanation.quality]}`}>
-          <p className="text-sm font-semibold text-ink">
-            Jogada {moveNumber}: <span className="font-mono text-sage">{san}</span>
-          </p>
-
-          <ExplanationBlock label="Objetivo imediato" text={explanation.immediate} />
-          <ExplanationBlock label="Ideia estratégica" text={explanation.strategic} serif />
-          <ExplanationBlock label="Consequência" text={explanation.consequence} />
-          {explanation.alternative && <ExplanationBlock label="Alternativa" text={explanation.alternative} accent />}
-
-          {explanation.quality !== 'best' && explanation.lossCp > 0 && (
-            <p className="text-xs text-ink-faint">
-              Perda estimada de avaliação: {(explanation.lossCp / 100).toFixed(2)} pontos de peão.
-            </p>
-          )}
-        </div>
+        <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+          Jogada do adversário sem ameaça imediata e sem mudança da linha estudada. Continua o plano do {course.title}.
+        </p>
       )}
 
       <div className="mt-4 border-t border-line">
         <Toggle
           label="Setas de treino"
-          description="Seta sálvia para a jogada feita, dourada para imprecisões e azul para a melhor jogada do Stockfish."
+          description="Seta para a tua jogada, verde para a jogada do repertório e azul para a melhor jogada do Stockfish."
           checked={showArrows}
           onChange={onToggleArrows}
         />
@@ -97,44 +118,19 @@ export function CoachPanel({ coach, showArrows, onToggleArrows }: CoachPanelProp
           Como classificamos as jogadas?
         </summary>
         <ul className="mt-2 space-y-1 leading-relaxed">
-          <li>Melhor jogada: coincide com a melhor jogada do Stockfish.</li>
+          <li>Excelente: coincide com a melhor jogada do Stockfish.</li>
           <li>Boa jogada: perde até {QUALITY_THRESHOLDS.good / 100} pontos de peão.</li>
+          <li>Alternativa interessante: fora da linha principal, mas jogável segundo o motor.</li>
           <li>Imprecisão: perde até {QUALITY_THRESHOLDS.inaccuracy / 100} pontos de peão.</li>
           <li>Erro: perde até {QUALITY_THRESHOLDS.mistake / 100} pontos de peão.</li>
           <li>Erro grave: perde mais de {QUALITY_THRESHOLDS.mistake / 100} pontos de peão.</li>
         </ul>
         <p className="mt-2 leading-relaxed">
-          A avaliação vem do Stockfish WASM neste dispositivo, à profundidade de análise do treinador. Não é uma
-          classificação oficial de xadrez.
+          A classificação de qualidade vem do Stockfish WASM neste dispositivo. A linha do repertório e os planos vêm
+          dos cursos. São informações diferentes: uma jogada da linha estudada pode não ser a melhor do motor. Sem motor,
+          o treinador dá orientação estratégica e indica que não foi verificada.
         </p>
       </details>
     </section>
-  );
-}
-
-function ExplanationBlock({
-  label,
-  text,
-  serif = false,
-  accent = false,
-}: {
-  label: string;
-  text: string;
-  serif?: boolean;
-  accent?: boolean;
-}) {
-  return (
-    <div>
-      <p className={`text-[10px] font-semibold tracking-[0.16em] uppercase ${accent ? 'text-info' : 'text-ink-faint'}`}>
-        {label}
-      </p>
-      <p
-        className={`mt-1 text-sm leading-relaxed ${serif ? 'font-serif text-[15px] text-ink-muted italic' : 'text-ink-muted'} ${
-          accent ? 'text-info' : ''
-        }`}
-      >
-        {text}
-      </p>
-    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { ChessBoardView } from '../../components/chessboard/ChessBoardView';
@@ -14,6 +14,10 @@ import { useLocalGame } from '../../hooks/useLocalGame';
 import { useSettings } from '../../hooks/useSettings';
 import { useEngine } from '../../hooks/useEngine';
 import { useCoach } from '../../hooks/useCoach';
+import { useCoachMemory } from '../../hooks/useCoachMemory';
+import { recordDeviation, recordMoveJudgement } from '../../storage/coachMemoryRepository';
+import type { ExplanationLevel, TeachingArrow } from '../../coach/teaching';
+import { findCourse, type CourseId } from '../../repertoire/courses';
 import type { Arrow } from 'react-chessboard';
 import { engineLevelFromPlayerLevel, presetFor, type EngineLevel } from '../../engine/difficulty';
 import type { PlayerColor } from '../../types/chess';
@@ -23,7 +27,7 @@ import { importPgn, pgnFromState } from '../../chess/pgn/pgn';
 import { ANALYSIS_COLORS } from '../../components/chessboard/boardTheme';
 
 export function PlayPage() {
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
   const game = useLocalGame();
   const engine = useEngine();
 
@@ -33,6 +37,11 @@ export function PlayPage() {
   const [showArrows, setShowArrows] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('quick');
+  const [exploredAt, setExploredAt] = useState<number | null>(null);
+  const courseId: CourseId = settings.activeCourseId;
+  const { memory: coachMemory, update: updateCoachMemory } = useCoachMemory({ reactive: false });
+  const recordedRef = useRef<string | null>(null);
 
   // Aplica a orientação preferida quando as preferências terminam de carregar.
   useEffect(() => {
@@ -67,30 +76,66 @@ export function PlayPage() {
     save,
   } = game;
 
+  const userSide = state.mode === 'engine' ? state.playerColor : findCourse(courseId).lessons[0]?.side ?? 'w';
+
   const coach = useCoach({
     startFen: state.startFen,
     moves: state.moves,
     viewIndex: state.viewIndex,
     level: settings.level,
+    courseId,
+    userSide,
+    memory: coachMemory,
   });
 
+  // Guarda na memória local apenas evidência real: desvios e jogadas mal avaliadas.
+  useEffect(() => {
+    const message = coach.message;
+    if (!message || !coach.isUserMove || coach.moveNumber === null) return;
+    const quality = message.quality;
+    const hasDeviation = Boolean(message.deviation?.detected && message.deviation.expectedSan);
+    const badMove = quality === 'mistake' || quality === 'blunder' || quality === 'inaccuracy';
+    if (!hasDeviation && !badMove) return;
+    const recordKey = `${state.moves.length}:${coach.moveNumber}:${message.san}`;
+    if (recordedRef.current === recordKey) return;
+    recordedRef.current = recordKey;
+    const nodeKey = `${message.courseId}:${state.moves.length}:${message.from}`;
+    void updateCoachMemory((memory) => {
+        let next = memory;
+        if (hasDeviation && message.deviation?.expectedSan) {
+          next = recordDeviation(next, { key: nodeKey, expectedSan: message.deviation.expectedSan });
+        }
+        if (badMove && quality) {
+          next = recordMoveJudgement(next, { key: `${nodeKey}:${message.san}`, quality });
+        }
+        return next;
+      })
+      .catch(() => {
+        // Sem armazenamento disponível neste ambiente.
+      });
+  }, [coach.message, coach.isUserMove, coach.moveNumber, updateCoachMemory, state.moves.length]);
+
   const arrows = useMemo<Arrow[]>(() => {
-    if (!showArrows || !coach.explanation) return [];
-    const quality = coach.explanation.quality;
-    const playedColor =
-      quality === 'best'
-        ? ANALYSIS_COLORS.playedBest
-        : quality === 'good'
-          ? ANALYSIS_COLORS.playedOk
-          : quality === 'inaccuracy'
-            ? ANALYSIS_COLORS.playedInaccuracy
-            : ANALYSIS_COLORS.playedError;
-    return coach.explanation.arrows.map((arrow) => ({
+    if (!showArrows || !coach.message) return [];
+    const colorFor = (kind: TeachingArrow['kind']) => {
+      if (kind === 'better') return ANALYSIS_COLORS.betterMove;
+      if (kind === 'repertoire') return ANALYSIS_COLORS.playedBest;
+      if (kind === 'threat') return ANALYSIS_COLORS.playedError;
+      if (kind === 'played') {
+        const quality = coach.message?.quality;
+        if (quality === 'excellent' || quality === 'good' || quality === 'interesting') return ANALYSIS_COLORS.playedOk;
+        if (quality === 'inaccuracy') return ANALYSIS_COLORS.playedInaccuracy;
+        if (quality === 'mistake' || quality === 'blunder') return ANALYSIS_COLORS.playedError;
+        return ANALYSIS_COLORS.playedBest;
+      }
+      return ANALYSIS_COLORS.playedOk;
+    };
+    return coach.message.arrows.map((arrow) => ({
       startSquare: arrow.from,
       endSquare: arrow.to,
-      color: arrow.kind === 'better' ? ANALYSIS_COLORS.betterMove : playedColor,
+      color: colorFor(arrow.kind),
     }));
-  }, [coach.explanation, showArrows]);
+  }, [coach.message, showArrows]);
 
   const names = useMemo(() => playerNames(state), [state]);
   const pgn = useMemo(
@@ -125,6 +170,19 @@ export function PlayPage() {
   const handleFlip = useCallback(() => {
     setOrientation((current) => (current === 'w' ? 'b' : 'w'));
   }, []);
+
+  const handleReturnToRepertoire = useCallback(() => {
+    setExploredAt(null);
+    if (isReviewing) {
+      navigate(Math.max(0, state.viewIndex - 1));
+    } else {
+      undo(userSide);
+    }
+  }, [isReviewing, navigate, state.viewIndex, undo, userSide]);
+
+  const handleExploreAlternative = useCallback(() => {
+    setExploredAt(coach.moveNumber);
+  }, [coach.moveNumber]);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
@@ -290,7 +348,18 @@ export function PlayPage() {
             onApply={handleApplySetup}
           />
 
-          <CoachPanel coach={coach} showArrows={showArrows} onToggleArrows={setShowArrows} />
+          <CoachPanel
+            coach={coach}
+            courseId={courseId}
+            onChangeCourse={(next) => updateSettings({ activeCourseId: next })}
+            showArrows={showArrows}
+            onToggleArrows={setShowArrows}
+            level={explanationLevel}
+            onLevelChange={setExplanationLevel}
+            onReturnToRepertoire={handleReturnToRepertoire}
+            onExploreAlternative={handleExploreAlternative}
+            deviationActionsVisible={exploredAt !== coach.moveNumber}
+          />
 
           <EngineEvalPanel fen={finalFen} />
 
