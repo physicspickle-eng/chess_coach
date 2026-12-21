@@ -42,7 +42,6 @@ const LESSON_DEPTH = 10;
 /** Tempo para ler a confirmação rápida antes de avançar automaticamente. */
 const AUTO_ADVANCE_MS = 3600;
 const REPLAY_REPLY_MS = 700;
-const EXPLORE_ADVANCE_MS = 2200;
 
 /** Player de um módulo: lição contínua com treinador pessoal. */
 export function LessonPlayer({
@@ -132,7 +131,7 @@ export function LessonPlayer({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const legalTargets = useMemo(() => {
-    if (solved || exploring || wrong > 0 || !selected) return [];
+    if (solved || (!exploring && wrong > 0) || !selected) return [];
     try {
       return legalTargetSquares(new Chess(fen), selected);
     } catch {
@@ -270,27 +269,38 @@ export function LessonPlayer({
         return;
       }
 
-      // Jogada legal fora da linha estudada: nunca altera a posição automaticamente.
-      deviationCountRef.current += 1;
+      // Jogada legal diferente da esperada: alternativa conhecida ou desvio.
+      const nodeBefore = nodeForFen(tree, beforeFen);
+      const acceptedAlternative = nodeBefore?.alternatives.find((item) => item.san === move.san) ?? null;
       setFen(move.after);
       setLastMove({ from: move.from, to: move.to });
       setSelected(null);
-      setWrong((count) => count + 1);
       setSolved(false);
       setExploring(false);
+      setExploreNote(null);
       setShowRecommended(false);
       setMessage(null);
       setAnalyzing(true);
       setPendingAdvance(false);
 
-      const nodeBefore = nodeForFen(tree, beforeFen);
-      const nodeKey = nodeBefore ? nodeBefore.key : positionKey(beforeFen);
-      void updateMemory((current) =>
-        recordDeviation(
+      if (acceptedAlternative) {
+        // Alternativa conhecida: não é desvio, mas também não resolve o passo.
+        // Fica à escolha: voltar ao repertório ou explorar a alternativa no tabuleiro.
+        setWrong(1);
+        void updateMemory((current) =>
           recordPositionAttempt(current, { stepId: step.id, correct: false, concept: step.id }),
-          { key: nodeKey, expectedSan: step.expected },
-        ),
-      ).catch(() => undefined);
+        ).catch(() => undefined);
+      } else {
+        deviationCountRef.current += 1;
+        setWrong((count) => count + 1);
+        const nodeKey = nodeBefore ? nodeBefore.key : positionKey(beforeFen);
+        void updateMemory((current) =>
+          recordDeviation(
+            recordPositionAttempt(current, { stepId: step.id, correct: false, concept: step.id }),
+            { key: nodeKey, expectedSan: step.expected },
+          ),
+        ).catch(() => undefined);
+      }
 
       void analyze(beforeFen, { depth: LESSON_DEPTH }).then(async (beforeAnalysis) => {
         if (run !== runId.current) return;
@@ -317,7 +327,7 @@ export function LessonPlayer({
 
   const tryPlayMove = useCallback(
     (from: string, to: string): boolean => {
-      if (solved || exploring || wrong > 0) return false;
+      if (solved || (!exploring && wrong > 0)) return false;
       let chess: Chess;
       try {
         chess = new Chess(fen);
@@ -327,6 +337,12 @@ export function LessonPlayer({
       try {
         const move = chess.move({ from, to, promotion: 'q' });
         setSelected(null);
+        if (exploring) {
+          // Modo exploração: joga livremente os dois lados sem alterar a lição.
+          setFen(move.after);
+          setLastMove({ from: move.from, to: move.to });
+          return true;
+        }
         attemptUserMove(fen, {
           san: move.san,
           from: move.from,
@@ -345,7 +361,7 @@ export function LessonPlayer({
 
   const handleSquareClick = useCallback(
     (square: string) => {
-      if (solved || exploring || wrong > 0) return;
+      if (solved || (!exploring && wrong > 0)) return;
       let chess: Chess;
       try {
         chess = new Chess(fen);
@@ -393,29 +409,48 @@ export function LessonPlayer({
     setShowRecommended(true);
   }, [step, clearTimers]);
 
-  /** Continua com a alternativa do utilizador, marcando que está fora da linha estudada. */
+  /** Entra em modo de exploração livre a partir da alternativa do utilizador. */
   const handleExploreAlternative = useCallback(() => {
     if (!message?.deviation) return;
-    const note = message.deviation.explorationNote;
+    clearTimers();
+    runId.current += 1;
+    pendingActionRef.current = null;
+    setPendingAdvance(false);
+    setWrong(0);
+    setSelected(null);
+    setHintShown(false);
+    setExploreNote(null);
     setExploring(true);
-    setExploreNote(note);
-    const run = runId.current;
+  }, [message, clearTimers]);
+
+  /** Entra em modo de exploração livre a partir de uma alternativa conhecida. */
+  const handleExploreAcceptedAlternative = useCallback(() => {
+    if (!message) return;
+    clearTimers();
+    runId.current += 1;
+    pendingActionRef.current = null;
+    setPendingAdvance(false);
+    setWrong(0);
+    setSelected(null);
+    setHintShown(false);
+    setExploreNote(
+      `${message.san} é uma alternativa conhecida do ${tree.title}. Podes jogar os dois lados no tabuleiro ou seguir para a próxima posição.`,
+    );
+    setExploring(true);
+  }, [message, tree, clearTimers]);
+
+  /** Sai do modo de exploração e segue para a posição seguinte do módulo. */
+  const handleContinueFromExplore = useCallback(() => {
+    clearTimers();
+    runId.current += 1;
+    pendingActionRef.current = null;
     const nextIndex = stepIndex + 1;
-    const advance = () => {
-      if (run !== runId.current) return;
-      if (nextIndex < lesson.steps.length) {
-        startStep(nextIndex);
-      } else {
-        goToQuiz();
-      }
-    };
-    pendingActionRef.current = advance;
-    if (pausedRef.current) {
-      setPendingAdvance(true);
+    if (nextIndex < lesson.steps.length) {
+      startStep(nextIndex);
     } else {
-      schedule(() => runPending(), EXPLORE_ADVANCE_MS);
+      goToQuiz();
     }
-  }, [message, stepIndex, lesson.steps.length, startStep, goToQuiz, schedule, runPending]);
+  }, [clearTimers, stepIndex, lesson.steps.length, startStep, goToQuiz]);
 
   const handlePauseToggle = useCallback(() => {
     if (!paused) {
@@ -463,7 +498,7 @@ export function LessonPlayer({
       list.push({ startSquare: from, endSquare: to, color });
     };
     if (showRecommended && edge) push(edge.from, edge.to, '#9bcb91');
-    if (message?.arrows) {
+    if (!exploring && message?.arrows) {
       for (const arrow of message.arrows) {
         const color =
           arrow.kind === 'repertoire'
@@ -477,10 +512,13 @@ export function LessonPlayer({
       }
     }
     return list;
-  }, [message, showRecommended, edge]);
+  }, [message, showRecommended, edge, exploring]);
 
+  const awaitingAlternative = Boolean(
+    message && message.repertoireStatus === 'alternative' && wrong > 0 && !exploring,
+  );
   const awaitingChoice = Boolean(message?.deviation?.detected) && !exploring;
-  const boardInteractive = !solved && !exploring && wrong === 0;
+  const boardInteractive = !solved && (exploring || wrong === 0) && !awaitingAlternative;
 
   return (
     <div className="space-y-5">
@@ -611,10 +649,14 @@ export function LessonPlayer({
                 <div className="flex items-start gap-2">
                   <span className="mt-1 h-3 w-3 shrink-0 rounded-full border border-ink/40 bg-ink" aria-hidden="true" />
                   <p className="text-sm text-ink">
-                    {practice ? `Joga a melhor jogada nesta posição com as ${sideLabel}.` : step.prompt}
+                    {exploring
+                      ? 'Modo exploração: joga os dois lados para testar a alternativa.'
+                      : practice
+                        ? `Joga a melhor jogada nesta posição com as ${sideLabel}.`
+                        : step.prompt}
                   </p>
                 </div>
-                {!message && !analyzing && !solved && (
+                {!message && !analyzing && !solved && !exploring && (
                   <button
                     type="button"
                     className="btn-ghost shrink-0 text-xs"
@@ -635,7 +677,7 @@ export function LessonPlayer({
 
               {exploreNote && (
                 <p className="mt-2 rounded-lg border border-info/25 bg-info-soft px-3 py-2 text-xs leading-relaxed text-info">
-                  Fora da linha estudada: {exploreNote}
+                  {exploreNote}
                 </p>
               )}
 
@@ -688,6 +730,39 @@ export function LessonPlayer({
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         Repetir posição
+                      </button>
+                    </div>
+                  </div>
+                ) : exploring ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                    <p role="status" className="text-xs text-info">
+                      Modo exploração: podes jogar os dois lados no tabuleiro. Quando quiseres, segue para a próxima
+                      posição.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className="btn-secondary text-xs" onClick={handleReturnToRepertoire}>
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Voltar ao repertório
+                      </button>
+                      <button type="button" className="btn-primary text-xs" onClick={handleContinueFromExplore}>
+                        {stepIndex + 1 < lesson.steps.length ? 'Seguir para a próxima posição' : 'Ir para o teste'}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ) : awaitingAlternative ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                    <p className="text-xs text-info">
+                      Alternativa conhecida do {tree.title}. Volta ao repertório ou explora a alternativa no tabuleiro.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className="btn-secondary text-xs" onClick={handleReturnToRepertoire}>
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Voltar ao repertório
+                      </button>
+                      <button type="button" className="btn-primary text-xs" onClick={handleExploreAcceptedAlternative}>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        Explorar esta alternativa
                       </button>
                     </div>
                   </div>

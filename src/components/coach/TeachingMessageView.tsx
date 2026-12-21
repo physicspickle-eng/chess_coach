@@ -102,7 +102,7 @@ export function TeachingMessageView({
   onExplore,
   compact = false,
 }: TeachingMessageViewProps) {
-  const badgeLabel = message.qualityLabel ?? message.repertoireStatusLabel;
+  const badgeLabel = message.qualityLabel ?? (message.exploring ? null : message.repertoireStatusLabel);
   const deviation = message.deviation;
   const deviationActions = Boolean(deviation?.detected && showDeviationActions && deviation.canReturn && deviation.expectedMove);
   const badgeClass = message.quality
@@ -260,7 +260,7 @@ export function TeachingMessageView({
           {!deviation?.detected && message.explorationNote && !compact && (
             <p className="flex items-start gap-2 rounded-2xl rounded-tl-md border border-info/25 bg-info-soft px-4 py-2.5 text-xs leading-relaxed text-info shadow-card">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Fora da linha estudada: {message.explorationNote}</span>
+              <span>{message.explorationNote}</span>
             </p>
           )}
 

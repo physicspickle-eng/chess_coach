@@ -17,8 +17,10 @@ export type CoachState = {
   /** SAN da última jogada feita no tabuleiro. */
   lastMoveSan: string | null;
   isUserMove: boolean;
-  /** A posição atual está fora do repertório estudado (desvio já registado). */
+  /** A posição atual está fora do repertório estudado (desvio do utilizador ou do adversário). */
   exploring: boolean;
+  /** O adversário saiu da linha estudada. */
+  opponentLeftLine: boolean;
   /** Mensagem principal: jogada do utilizador (ou jogada do adversário em revisão). */
   message: TeachingMessage | null;
   /** Aviso curto da jogada do adversário (ameaça ou mudança de linha). */
@@ -35,6 +37,7 @@ const createInitialState = (): CoachState => ({
   lastMoveSan: null,
   isUserMove: false,
   exploring: false,
+  opponentLeftLine: false,
   message: null,
   notice: null,
   loading: false,
@@ -172,6 +175,7 @@ export function useCoach(params: {
       lastMoveSan: current.move.san,
       isUserMove: primaryNumber !== null || currentIsUser,
       exploring: recognitionCurrent.isExploring,
+      opponentLeftLine: recognitionCurrent.opponentLeftLine,
       message: cachedPrimary ?? (primaryKey && previous.message && previous.moveNumber === primaryNumber ? previous.message : null),
       notice: null,
       loading: true,
@@ -234,6 +238,7 @@ export function useCoach(params: {
           lastMoveSan: current.move.san,
           isUserMove: primaryNumber !== null || currentIsUser,
           exploring: recognitionCurrent.isExploring,
+          opponentLeftLine: recognitionCurrent.opponentLeftLine,
           message,
           notice,
           loading: false,
@@ -247,6 +252,7 @@ export function useCoach(params: {
           lastMoveSan: current.move.san,
           isUserMove: primaryNumber !== null || currentIsUser,
           exploring: recognitionCurrent.isExploring,
+          opponentLeftLine: recognitionCurrent.opponentLeftLine,
           message: null,
           notice: null,
           loading: false,

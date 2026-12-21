@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import type { PlayerColor } from '../types/chess';
 import { findCourse, type CourseId } from '../repertoire/courses';
-import { getOpeningTree, nodeForFen, positionKey, type OpeningNode, type TreeMove } from '../repertoire/tree';
+import { getOpeningTree, nodeForFen, positionKey, type OpeningNode, type TreeMove, type TreeReply } from '../repertoire/tree';
 
 export type PlayedMove = {
   san: string;
@@ -38,8 +38,10 @@ export type RepertoireRecognition = {
   expected: TreeMove | null;
   alternatives: TreeMove[];
   deviation: DeviationInfo | null;
-  /** O utilizador está fora da linha estudada. */
+  /** O utilizador está fora da linha estudada (por desvio próprio ou do adversário). */
   isExploring: boolean;
+  /** O adversário saiu da linha estudada (jogada diferente da resposta esperada). */
+  opponentLeftLine: boolean;
   lastNodeId: string | null;
 };
 
@@ -73,6 +75,7 @@ export function trackRepertoire(params: {
       alternatives: [],
       deviation: null,
       isExploring: false,
+      opponentLeftLine: false,
       lastNodeId: null,
     };
     return empty;
@@ -80,6 +83,9 @@ export function trackRepertoire(params: {
 
   const startNode = nodeForFen(tree, chess.fen());
   let deviation: DeviationInfo | null = null;
+  let offLine = false;
+  let opponentLeftLine = false;
+  let expectedReply: TreeReply | null = null;
   let lastNodeId = startNode?.id ?? null;
 
   for (let index = 0; index < params.moves.length; index += 1) {
@@ -87,30 +93,69 @@ export function trackRepertoire(params: {
     const fenBefore = chess.fen();
     const turn = chess.turn() as PlayerColor;
     const nodeBefore = nodeForFen(tree, fenBefore);
+    const isUserTurn = turn === userSide;
+    const opponentHadExpectedReply = !isUserTurn && expectedReply !== null;
 
-    if (nodeBefore && !deviation && turn === userSide) {
-      const mainline = matchesMove(nodeBefore.expectedMoves, move);
-      const alternative = matchesMove(nodeBefore.alternatives, move);
-      if (!mainline && !alternative) {
-        deviation = {
-          moveIndex: index,
-          san: move.san,
-          from: move.from,
-          to: move.to,
-          fenBefore,
-          nodeId: nodeBefore.id,
-          positionKeyAfter: '',
-          expectedMoves: nodeBefore.expectedMoves,
-          expectedSan: nodeBefore.expectedMoves[0]?.san ?? null,
-          inRepertoireAfter: false,
-        };
+    if (isUserTurn) {
+      if (!deviation && !offLine) {
+        if (nodeBefore) {
+          const mainline = matchesMove(nodeBefore.expectedMoves, move);
+          const alternative = matchesMove(nodeBefore.alternatives, move);
+          if (!mainline && !alternative) {
+            deviation = {
+              moveIndex: index,
+              san: move.san,
+              from: move.from,
+              to: move.to,
+              fenBefore,
+              nodeId: nodeBefore.id,
+              positionKeyAfter: '',
+              expectedMoves: nodeBefore.expectedMoves,
+              expectedSan: nodeBefore.expectedMoves[0]?.san ?? null,
+              inRepertoireAfter: false,
+            };
+            expectedReply = null;
+          } else {
+            expectedReply = (mainline ?? alternative)?.reply ?? null;
+          }
+        } else {
+          // A posição já não está na árvore. Pode ser um FEN inicial fora do curso
+          // ou uma jogada do utilizador depois de o adversário ter saído da linha.
+          offLine = true;
+          expectedReply = null;
+        }
+      } else {
+        expectedReply = null;
       }
-    }
-
-    try {
-      chess.move({ from: move.from, to: move.to, promotion: move.promotion });
-    } catch {
-      break;
+      try {
+        chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+      } catch {
+        break;
+      }
+    } else {
+      if (!deviation && !offLine) {
+        if (opponentHadExpectedReply) {
+          if (!expectedReply || move.san !== expectedReply.san) {
+            offLine = true;
+            opponentLeftLine = true;
+          }
+        }
+      }
+      try {
+        chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+      } catch {
+        break;
+      }
+      if (!deviation && !offLine && !opponentHadExpectedReply) {
+        // Sem resposta esperada (início de um curso de pretas ou fim da linha):
+        // só continuamos dentro do repertório se a posição entrar na árvore.
+        const afterNode = tree.nodesByKey.get(positionKey(chess.fen())) ?? null;
+        if (!afterNode) {
+          offLine = true;
+          opponentLeftLine = true;
+        }
+      }
+      expectedReply = null;
     }
 
     const afterKey = positionKey(chess.fen());
@@ -127,7 +172,7 @@ export function trackRepertoire(params: {
   const userToMove = (chess.turn() as PlayerColor) === userSide;
   const expectedMoves = currentNode && userToMove ? currentNode.expectedMoves : [];
   const inRepertoire = currentNode !== null && !deviation;
-  const isExploring = deviation !== null && currentNode === null;
+  const isExploring = (deviation !== null || offLine) && currentNode === null;
 
   return {
     courseId: course.id,
@@ -141,7 +186,7 @@ export function trackRepertoire(params: {
     alternatives: currentNode && userToMove ? currentNode.alternatives : [],
     deviation,
     isExploring,
+    opponentLeftLine,
     lastNodeId,
   };
 }
-

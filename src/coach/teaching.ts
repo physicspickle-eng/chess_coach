@@ -330,7 +330,6 @@ function resolveQuality(params: {
   if (!verified || !engineQuality) return null;
   const mapped = mapEngineQuality(engineQuality);
   if (status === 'alternative' && mapped !== 'mistake' && mapped !== 'blunder') return 'interesting';
-  if (status === 'unexplored' && (mapped === 'excellent' || mapped === 'good')) return 'interesting';
   return mapped;
 }
 
@@ -384,12 +383,14 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   }
 
   const status = repertoireStatus({ nodeBefore, mainline, alternative, commonMistake, engineQuality });
-  const quality = resolveQuality({ verified, engineQuality, status });
-  const qualityLabel = quality ? TEACHING_QUALITY_LABELS[quality] : null;
-
   const wasExploring = input.recognition?.isExploring ?? false;
   const isDeviation = nodeBefore !== null && !mainline && !alternative;
   const exploring = wasExploring || isDeviation;
+  let quality = resolveQuality({ verified, engineQuality, status });
+  // Fora do repertório, não mostrar rótulos positivos do motor ("Boa jogada") ao lado
+  // de "Fora do repertório"; a avaliação continua na explicação detalhada.
+  if (exploring && (quality === 'excellent' || quality === 'good' || quality === 'interesting')) quality = null;
+  const qualityLabel = quality ? TEACHING_QUALITY_LABELS[quality] : null;
 
   const expectedMove = mainMove(nodeBefore);
   const baseExplorationNote = `Estás a explorar fora do repertório ${tree.title}. O treinador continua a analisar as tuas jogadas, mas já não é a linha estudada.`;
@@ -520,7 +521,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       message: `Saíste da linha ${tree.title} que estamos a estudar.`,
       cause: `${input.san} não pertence à linha estudada a partir desta posição.`,
       preferred: expectedMove
-        ? `A jogada do repertório é ${expectedMove.san}: ${expectedMove.note || nodeBefore.objective}`
+        ? expectedMove.note || nodeBefore.objective
         : 'Esta posição não tem jogada principal definida no repertório.',
       consequence,
       expectedNote: expectedMove ? expectedMove.note || nodeBefore.objective : null,
@@ -584,7 +585,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   let quick: string;
   if (mainline) {
     const nextStep = nextExpected
-      ? `A seguir: ${nextExpected.san}${mainline.reply ? `, depois de ${mainline.reply.san}` : ''} — ${nextNode?.objective || nextExpected.note}`
+      ? `A seguir na linha estudada: ${nextExpected.san}${
+          mainline.reply ? `, se o adversário jogar ${mainline.reply.san}` : ''
+        } — ${nextNode?.objective || nextExpected.note}`
       : next;
     quick = [
       `Boa: ${input.san} segue a linha ${tree.title}.`,
@@ -603,11 +606,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       .filter(Boolean)
       .join(' ');
   } else if (deviation) {
-    quick = [
-      `${deviation.message} ${deviation.cause}`,
-      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
-      `A jogada da linha era ${deviation.expectedSan ?? 'outra'}.`,
-    ]
+    quick = ['A jogada fica fora da linha estudada.', qualityLabel ? `Classificação: ${qualityLabel}.` : '']
       .filter(Boolean)
       .join(' ');
   } else {

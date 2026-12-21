@@ -98,7 +98,7 @@ describe('TEST 1 — segue a linha London System', () => {
     expect(message!.sections.next).toContain('Nf6');
     // O nível rápido também indica o próximo objetivo da linha.
     expect(message!.lines.quick).toContain('Bf4');
-    expect(message!.lines.quick).toContain('A seguir: e3');
+    expect(message!.lines.quick).toContain('A seguir na linha estudada: e3');
     expect(message!.lines.quick).toContain('Nf6');
     expect(message!.arrows[0]).toEqual({ from: played.from, to: played.to, kind: 'played' });
   });
@@ -126,13 +126,15 @@ describe('TEST 2 — sai da linha London System', () => {
     expect(message!.deviation?.message).toContain('London System');
     expect(message!.deviation?.cause).toContain('Nc3');
     expect(message!.deviation?.expectedSan).toBe('Bf4');
-    expect(message!.deviation?.preferred).toContain('Bf4');
+    expect(message!.deviation?.preferred).toContain('Bispo');
     expect(message!.deviation?.canReturn).toBe(true);
     expect(message!.deviation?.expectedMove).toMatchObject({ san: 'Bf4', from: 'c1', to: 'f4' });
     expect(message!.deviation?.explorationNote).toContain('explorar fora do repertório');
     expect(message!.deviation?.expectedNote).toContain('Bispo');
-    // A qualidade fica "interessante" (jogável), não erro automático.
-    expect(message!.quality).toBe('interesting');
+    // A qualidade vem do Stockfish; não recebe o rótulo de alternativa conhecida.
+    expect(message!.qualityLabel).not.toBe('Alternativa interessante');
+    expect(message!.lines.quick).not.toContain('Saíste da linha');
+    expect(message!.lines.quick).not.toContain('não pertence à linha');
   });
 });
 
@@ -430,6 +432,43 @@ describe('TEST 10 — comentário centrado nas jogadas do utilizador', () => {
     expect(finished.event).toBe('GameFinished');
     expect(finished.lines.quick).toContain('1-0');
     expect(finished.sections.next).toContain('Aprender');
+  });
+});
+
+describe('TEST 11 — adversário sai da linha estudada', () => {
+  it('marca a posição como fora do repertório e continua a analisar o utilizador', () => {
+    // 1.d4 d5 segue a linha estudada.
+    const onLine = history([START], ['d4', 'd5']);
+    const recognitionOnLine = trackRepertoire({ courseId: 'london', startFen: START, moves: onLine.moves });
+    expect(recognitionOnLine.isExploring).toBe(false);
+
+    // 1.d4 Nf6: o adversário sai da linha estudada (a resposta esperada era ...d5).
+    const { moves, endFen } = history([START], ['d4', 'Nf6']);
+    const recognition = trackRepertoire({ courseId: 'london', startFen: START, moves });
+    expect(recognition.isExploring).toBe(true);
+    expect(recognition.opponentLeftLine).toBe(true);
+
+    const userMove = play(endFen, 'a3');
+    const recognitionAfter = trackRepertoire({
+      courseId: 'london',
+      startFen: START,
+      moves: [...moves, { san: userMove.san, from: userMove.from, to: userMove.to }],
+    });
+    expect(recognitionAfter.isExploring).toBe(true);
+
+    const message = teachUserMove(
+      userInput({
+        fenBefore: endFen,
+        san: userMove.san,
+        from: userMove.from,
+        to: userMove.to,
+        recognition: recognitionAfter,
+      }),
+    );
+    expect(message).not.toBeNull();
+    expect(message!.exploring).toBe(true);
+    expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
+    expect(message!.qualityLabel).not.toBe('Alternativa interessante');
   });
 });
 

@@ -1,4 +1,4 @@
-import { GraduationCap, Sparkles } from 'lucide-react';
+import { GraduationCap, ShieldAlert, Sparkles } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
 import type { CoachState } from '../../hooks/useCoach';
 import { QUALITY_THRESHOLDS } from '../../coach/coach';
@@ -35,7 +35,7 @@ export function CoachPanel({
   deviationActionsVisible,
   recommended,
 }: CoachPanelProps) {
-  const { moveNumber, san, lastMoveSan, message, notice, loading, error, exploring } = coach;
+  const { moveNumber, san, lastMoveSan, message, notice, loading, error, exploring, opponentLeftLine } = coach;
   const course = COURSES.find((item) => item.id === courseId) ?? COURSES[0];
 
   return (
@@ -110,6 +110,18 @@ export function CoachPanel({
               onReturn={onReturnToRepertoire}
               onExplore={onExploreAlternative}
             />
+            {exploring && !message.exploring && (
+              <CoachBubble tone="info">
+                <p className="flex items-start gap-1.5 text-info">
+                  <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {opponentLeftLine && lastMoveSan
+                      ? `O adversário jogou ${lastMoveSan}, fora da linha estudada do ${course.title}. O treinador continua a analisar as tuas jogadas.`
+                      : `Estás fora da linha estudada do ${course.title}. O treinador continua a analisar as tuas jogadas.`}
+                  </span>
+                </p>
+              </CoachBubble>
+            )}
             {notice && <TeachingMessageView message={notice} level="quick" compact />}
             {loading && (
               <p className="pl-10 text-[11px] text-ink-faint" role="status">
