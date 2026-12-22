@@ -16,9 +16,20 @@ type MoveHistoryProps = {
 export function MoveHistory({ moves, viewIndex, finished, result, onNavigate }: MoveHistoryProps) {
   const pairs = toMovePairs(moves);
   const activeElementRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
+  // Faz scroll apenas dentro da lista de jogadas, sem deslocar a página nem o tabuleiro.
   useEffect(() => {
-    activeElementRef.current?.scrollIntoView?.({ block: 'nearest' });
+    const container = listRef.current;
+    const active = activeElementRef.current;
+    if (!container || !active) return;
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    if (activeRect.top < containerRect.top) {
+      container.scrollTop -= containerRect.top - activeRect.top;
+    } else if (activeRect.bottom > containerRect.bottom) {
+      container.scrollTop += activeRect.bottom - containerRect.bottom;
+    }
   }, [viewIndex, moves.length]);
 
   return (
@@ -38,7 +49,7 @@ export function MoveHistory({ moves, viewIndex, finished, result, onNavigate }: 
           Ainda sem jogadas. Faz o primeiro movimento no tabuleiro.
         </p>
       ) : (
-        <div className="max-h-[300px] overflow-y-auto pr-1">
+        <div ref={listRef} className="max-h-[300px] overflow-y-auto pr-1">
           <ol className="space-y-0.5" aria-label="Lista de movimentos">
             {pairs.map((pair) => (
               <li

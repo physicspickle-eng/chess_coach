@@ -4,6 +4,7 @@
  */
 import type { PlayerColor } from '../types/chess';
 import type { PlayerLevel } from '../types/settings';
+import { LICHESS_PUZZLES } from './lichessPuzzles';
 
 export type TacticExercise = {
   id: string;
@@ -16,6 +17,17 @@ export type TacticExercise = {
   side: PlayerColor;
   /** Solução esperada em notação algébrica (SAN). */
   expected: string;
+  /** Linha completa da solução: começa e termina com uma jogada do utilizador. */
+  solution?: string[];
+  /** Origem real do exercício, quando vem de uma base de dados. */
+  source?: {
+    name: string;
+    url: string;
+    rating?: number;
+    themes?: string[];
+    opening?: string;
+    gameUrl?: string;
+  };
   /** Objetivo do exercício, em linguagem simples. */
   objective: string;
   /** Pistas progressivas, da mais leve para a mais direta. */
@@ -24,7 +36,7 @@ export type TacticExercise = {
   explanation: string;
 };
 
-export const TACTIC_EXERCISES: TacticExercise[] = [
+const LOCAL_EXERCISES: TacticExercise[] = [
   {
     id: 'mate-back-rank',
     title: 'Mate na última fila',
@@ -155,8 +167,16 @@ export const TACTIC_CATEGORIES = [
   { name: 'Sobrecarga', description: 'Uma peça tem mais defesas do que consegue cumprir.' },
   { name: 'Mate em um', description: 'Encontrar o xeque-mate imediato.' },
   { name: 'Mate em dois', description: 'Calcular uma sequência de dois lances até ao xeque-mate.' },
+  { name: 'Sacrifícios', description: 'Entregar material para obter uma vantagem maior.' },
+  { name: 'Peças penduradas', description: 'Ganhar material com uma peça adversária mal defendida.' },
+  { name: 'Finais', description: 'Técnica e cálculo em posições de final.' },
+  { name: 'Promoção', description: 'Levar um peão à promoção com vantagem.' },
+  { name: 'Combinações', description: 'Sequências forçadas que ganham material ou vantagem decisiva.' },
+  { name: 'Lances intermédios', description: 'Um lance forçado entre duas ameaças.' },
   { name: 'Combinações posicionais', description: 'Sequências que melhoram a estrutura ou criam fraquezas duradouras.' },
 ] as const;
+
+export const TACTIC_EXERCISES: TacticExercise[] = [...LOCAL_EXERCISES, ...LICHESS_PUZZLES];
 
 export function exercisesByCategory(category: string): TacticExercise[] {
   return TACTIC_EXERCISES.filter((exercise) => exercise.category === category);

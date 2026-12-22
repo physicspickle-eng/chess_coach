@@ -10,13 +10,14 @@ import { ImportExportPanel } from '../../components/chessboard/ImportExportPanel
 import { GameSetupPanel, type GameSetup } from '../../components/engine/GameSetupPanel';
 import { EngineEvalPanel } from '../../components/engine/EngineEvalPanel';
 import { CoachPanel } from '../../components/coach/CoachPanel';
+import { OpeningLinesPanel } from '../../components/coach/OpeningLinesPanel';
 import { useLocalGame } from '../../hooks/useLocalGame';
 import { useSettings } from '../../hooks/useSettings';
 import { useEngine } from '../../hooks/useEngine';
 import { useCoach } from '../../hooks/useCoach';
 import { useCoachMemory } from '../../hooks/useCoachMemory';
 import { recordDeviation, recordMoveJudgement } from '../../storage/coachMemoryRepository';
-import type { ExplanationLevel, TeachingArrow } from '../../coach/teaching';
+import type { TeachingArrow } from '../../coach/teaching';
 import { findCourse, type CourseId } from '../../repertoire/courses';
 import { positionKey } from '../../repertoire/tree';
 import { buildChessAt } from '../../chess/rules/chessGame';
@@ -39,7 +40,6 @@ export function PlayPage() {
   const [showArrows, setShowArrows] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('quick');
   const [exploredAt, setExploredAt] = useState<number | null>(null);
   const [returnHint, setReturnHint] = useState<{
     positionKey: string;
@@ -394,13 +394,13 @@ export function PlayPage() {
             onChangeCourse={(next) => updateSettings({ activeCourseId: next })}
             showArrows={showArrows}
             onToggleArrows={setShowArrows}
-            level={explanationLevel}
-            onLevelChange={setExplanationLevel}
             onReturnToRepertoire={handleReturnToRepertoire}
             onExploreAlternative={handleExploreAlternative}
             deviationActionsVisible={exploredAt !== coach.moveNumber}
             recommended={activeReturnHint ? { san: activeReturnHint.san, reason: activeReturnHint.reason } : null}
           />
+
+          <OpeningLinesPanel courseId={courseId} moves={state.moves} />
 
           <GameSetupPanel
             mode={state.mode}

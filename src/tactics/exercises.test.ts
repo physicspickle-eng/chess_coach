@@ -16,6 +16,15 @@ describe('exercícios táticos', () => {
       expect(exercise.explanation.trim().length).toBeGreaterThan(0);
       const move = chess.move(exercise.expected);
       expect(move.san).toBe(exercise.expected);
+
+      // A solução completa (incluindo respostas do adversário) tem de ser legal.
+      const line = exercise.solution ?? [exercise.expected];
+      expect(line.length % 2).toBe(1);
+      expect(line[0]).toBe(exercise.expected);
+      const full = new Chess(exercise.fen);
+      for (const san of line) {
+        expect(full.move(san).san).toBe(san);
+      }
     }
   });
 
@@ -24,6 +33,18 @@ describe('exercícios táticos', () => {
       const chess = new Chess(exercise.fen);
       chess.move(exercise.expected);
       expect(chess.isCheckmate()).toBe(true);
+    }
+  });
+
+  it('os puzzles da Lichess indicam a fonte e o rating reais', () => {
+    const lichess = TACTIC_EXERCISES.filter((exercise) => exercise.id.startsWith('lichess-'));
+    expect(lichess.length).toBeGreaterThanOrEqual(30);
+    for (const exercise of lichess) {
+      expect(exercise.source?.name).toContain('Lichess');
+      expect(exercise.source?.url).toMatch(/^https:\/\/lichess\.org\/training\//);
+      expect(exercise.source?.rating).toBeGreaterThanOrEqual(600);
+      expect(exercise.solution?.length).toBeGreaterThanOrEqual(1);
+      expect(exercise.hints.length).toBeGreaterThanOrEqual(2);
     }
   });
 

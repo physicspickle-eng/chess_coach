@@ -36,7 +36,7 @@ export type RepertoireMoveStatus =
 export const TEACHING_QUALITY_LABELS: Record<TeachingQuality, string> = {
   excellent: 'Excelente',
   good: 'Boa jogada',
-  interesting: 'Alternativa interessante',
+  interesting: 'Alternativa do repertório',
   inaccuracy: 'Imprecisão',
   mistake: 'Erro',
   blunder: 'Erro grave',
@@ -44,7 +44,7 @@ export const TEACHING_QUALITY_LABELS: Record<TeachingQuality, string> = {
 
 export const REPERTOIRE_STATUS_LABELS: Record<RepertoireMoveStatus, string> = {
   mainline: 'Linha estudada',
-  alternative: 'Alternativa conhecida',
+  alternative: 'Alternativa do repertório',
   unexplored: 'Fora do repertório',
   'strategic-mistake': 'Erro estratégico',
   'tactical-blunder': 'Erro tático',
@@ -348,7 +348,10 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   });
   if (!facts) return null;
 
-  const nodeBefore = nodeForFen(tree, input.fenBefore);
+  const openingComplete = input.recognition?.openingComplete ?? false;
+  const theoryNode = nodeForFen(tree, input.fenBefore);
+  // Depois de a linha teórica terminar, o treinador passa a explicar como meio-jogo normal.
+  const nodeBefore = openingComplete ? null : theoryNode;
   const mainline = nodeBefore?.expectedMoves.find((move) => move.san === input.san) ?? null;
   const alternative = nodeBefore?.alternatives.find((move) => move.san === input.san) ?? null;
   const commonMistake = nodeBefore?.commonMistakes.find((item) => item.san === input.san) ?? null;
@@ -384,9 +387,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
 
   const betterMoveIsOther = Boolean(betterMove && (betterMove.from !== input.from || betterMove.to !== input.to));
   const status = repertoireStatus({ nodeBefore, mainline, alternative, commonMistake, engineQuality });
-  const wasExploring = input.recognition?.isExploring ?? false;
-  const isDeviation = nodeBefore !== null && !mainline && !alternative;
-  const exploring = wasExploring || isDeviation;
+  const wasExploring = !openingComplete && (input.recognition?.isExploring ?? false);
+  const isDeviation = !openingComplete && nodeBefore !== null && !mainline && !alternative;
+  const exploring = !openingComplete && (wasExploring || isDeviation);
   let quality = resolveQuality({ verified, engineQuality, status });
   // Fora do repertório, não mostrar rótulos positivos do motor ("Boa jogada") ao lado
   // de "Fora do repertório"; a avaliação continua na explicação detalhada.
@@ -415,7 +418,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     why = `Segue a linha ${tree.title} que estamos a estudar: ${mainline.san} está na linha estudada. ${factSentence} ${mainline.note}`.trim();
     if (verified && engineQuality === 'best') why += ' O Stockfish também escolhe esta jogada.';
   } else if (alternative) {
-    why = `É uma alternativa conhecida do ${tree.title}, não um erro automático. ${factSentence} ${alternative.note}`.trim();
+    why = `É uma alternativa do repertório ${tree.title}, não um erro automático. ${factSentence} ${alternative.note}`.trim();
     if (verified) why += ` ${engineSentence}`;
   } else if (status === 'tactical-blunder') {
     why = `Esta jogada tem uma consequência tática direta. ${factSentence} ${engineSentence}${
@@ -458,7 +461,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       next = nodeBefore?.plan ? `${nodeBefore.plan} Continua o desenvolvimento e prepara o meio-jogo.` : 'Continua o desenvolvimento e prepara o meio-jogo.';
     }
   } else if (alternative) {
-    next = `Podes continuar com esta alternativa. Mantém o plano do ${tree.title}: ${nodeBefore?.objective || 'desenvolve as peças e protege o rei.'}`;
+    next = `Podes continuar com esta alternativa do repertório. Mantém o plano do ${tree.title}: ${nodeBefore?.objective || 'desenvolve as peças e protege o rei.'}`;
   } else if (nodeBefore && expectedMove) {
     next = `Para voltares à linha estudada, a jogada do repertório era ${expectedMove.san}. Se continuares a explorar, segue o plano da abertura: desenvolve as peças, protege o rei e disputa o centro.`;
   } else {
@@ -576,7 +579,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     } else if (betterMove && quality && quality !== 'excellent') {
       alt = {
         san: betterMove.san,
-        reason: verified ? `O Stockfish prefere ${betterMove.san}.` : 'Jogada sugerida pela análise.',
+        reason: verified ? 'Melhor avaliação para esta posição.' : 'Jogada sugerida pela análise.',
         from: betterMove.from,
         to: betterMove.to,
       };
@@ -590,34 +593,19 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
           mainline.reply ? `, se o adversário jogar ${mainline.reply.san}` : ''
         } — ${nextNode?.objective || nextExpected.note}`
       : next;
-    quick = [
-      `Boa: ${input.san} segue a linha ${tree.title}.`,
-      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
-      mainline.note,
-      nextStep,
-    ]
+    quick = [`Segue a linha estudada do ${tree.title}: ${input.san}.`, mainline.note, nextStep]
       .filter(Boolean)
       .join(' ');
   } else if (alternative) {
-    quick = [
-      `${input.san} é uma alternativa conhecida do ${tree.title}.`,
-      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
-      alternative.note,
-    ]
+    quick = [`${input.san} é uma alternativa do repertório ${tree.title}.`, alternative.note]
       .filter(Boolean)
       .join(' ');
   } else if (deviation) {
-    quick = ['A jogada fica fora da linha estudada.', qualityLabel ? `Classificação: ${qualityLabel}.` : '']
-      .filter(Boolean)
-      .join(' ');
+    quick = `A tua jogada fica fora da linha estudada do ${tree.title}.`;
   } else {
-    quick = [
-      `${wasExploring ? `Fora da linha estudada. ` : ''}${factSentence}`,
-      qualityLabel ? `Classificação: ${qualityLabel}.` : '',
-      next,
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const phaseNote = openingComplete ? 'A linha teórica terminou; agora é meio-jogo. ' : '';
+    const exploreNote = wasExploring ? 'Fora da linha estudada. ' : '';
+    quick = [`${phaseNote}${exploreNote}${factSentence}`, next].filter(Boolean).join(' ');
   }
 
   const detailed = [why, `Objetivo: ${purpose}`, `A seguir: ${next}`, watch ? `Atenção: ${watch}` : '']

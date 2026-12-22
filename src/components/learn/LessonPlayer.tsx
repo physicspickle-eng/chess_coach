@@ -12,7 +12,6 @@ import { getOpeningTree, lessonEdge, nodeForFen, positionKey } from '../../reper
 import {
   teachLessonMilestone,
   teachUserMove,
-  type ExplanationLevel,
   type TeachingMessage,
 } from '../../coach/teaching';
 import { useEngine } from '../../hooks/useEngine';
@@ -77,7 +76,6 @@ export function LessonPlayer({
   // Lição contínua + treinador
   const [message, setMessage] = useState<TeachingMessage | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [level, setLevel] = useState<ExplanationLevel>('quick');
   const [showRecommended, setShowRecommended] = useState(false);
   const [exploring, setExploring] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -269,7 +267,7 @@ export function LessonPlayer({
         return;
       }
 
-      // Jogada legal diferente da esperada: alternativa conhecida ou desvio.
+      // Jogada legal diferente da esperada: alternativa do repertório ou desvio.
       const nodeBefore = nodeForFen(tree, beforeFen);
       const acceptedAlternative = nodeBefore?.alternatives.find((item) => item.san === move.san) ?? null;
       setFen(move.after);
@@ -284,7 +282,7 @@ export function LessonPlayer({
       setPendingAdvance(false);
 
       if (acceptedAlternative) {
-        // Alternativa conhecida: não é desvio, mas também não resolve o passo.
+        // Alternativa do repertório: não é desvio, mas também não resolve o passo.
         // Fica à escolha: voltar ao repertório ou explorar a alternativa no tabuleiro.
         setWrong(1);
         void updateMemory((current) =>
@@ -423,7 +421,7 @@ export function LessonPlayer({
     setExploring(true);
   }, [message, clearTimers]);
 
-  /** Entra em modo de exploração livre a partir de uma alternativa conhecida. */
+  /** Entra em modo de exploração livre a partir de uma alternativa do repertório. */
   const handleExploreAcceptedAlternative = useCallback(() => {
     if (!message) return;
     clearTimers();
@@ -434,7 +432,7 @@ export function LessonPlayer({
     setSelected(null);
     setHintShown(false);
     setExploreNote(
-      `${message.san} é uma alternativa conhecida do ${tree.title}. Podes jogar os dois lados no tabuleiro ou seguir para a próxima posição.`,
+      `${message.san} é uma alternativa do repertório ${tree.title}. Podes jogar os dois lados no tabuleiro ou seguir para a próxima posição.`,
     );
     setExploring(true);
   }, [message, tree, clearTimers]);
@@ -753,7 +751,7 @@ export function LessonPlayer({
                 ) : awaitingAlternative ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                     <p className="text-xs text-info">
-                      Alternativa conhecida do {tree.title}. Volta ao repertório ou explora a alternativa no tabuleiro.
+                      Alternativa do repertório {tree.title}. Volta ao repertório ou explora a alternativa no tabuleiro.
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" className="btn-secondary text-xs" onClick={handleReturnToRepertoire}>
@@ -768,8 +766,8 @@ export function LessonPlayer({
                   </div>
                 ) : awaitingChoice ? (
                   <p className="border-t border-line pt-4 text-xs text-warn">
-                    A tua jogada saiu da linha estudada. No painel do treinador, escolhe voltar ao repertório ou explorar
-                    a tua alternativa.
+                    A tua jogada saiu da linha estudada. Podes voltar ao repertório ou explorar a alternativa no
+                    painel do treinador.
                   </p>
                 ) : (
                   <p className="border-t border-line pt-4 text-xs text-ink-faint">
@@ -836,8 +834,6 @@ export function LessonPlayer({
                 <div className="mt-4">
                   <TeachingMessageView
                     message={message}
-                    level={level}
-                    onLevelChange={setLevel}
                     showDeviationActions={!exploring}
                     onReturn={handleReturnToRepertoire}
                     onExplore={handleExploreAlternative}

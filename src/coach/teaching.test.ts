@@ -9,6 +9,7 @@ import {
 } from './teaching';
 import { trackRepertoire } from './openingRecognition';
 import { getOpeningTree, positionKey } from '../repertoire/tree';
+import { COURSE_LINES } from '../repertoire/lines';
 import type { EngineAnalysis } from '../engine/engine';
 import {
   emptyCoachMemory,
@@ -131,10 +132,11 @@ describe('TEST 2 — sai da linha London System', () => {
     expect(message!.deviation?.expectedMove).toMatchObject({ san: 'Bf4', from: 'c1', to: 'f4' });
     expect(message!.deviation?.explorationNote).toContain('explorar fora do repertório');
     expect(message!.deviation?.expectedNote).toContain('Bispo');
-    // A qualidade vem do Stockfish; não recebe o rótulo de alternativa conhecida.
-    expect(message!.qualityLabel).not.toBe('Alternativa interessante');
+    // A qualidade vem do Stockfish; não recebe o rótulo de alternativa do repertório.
+    expect(message!.qualityLabel).not.toBe('Alternativa do repertório');
+    expect(message!.lines.quick).toContain('fica fora da linha estudada');
+    expect(message!.lines.quick).not.toContain('Classificação');
     expect(message!.lines.quick).not.toContain('Saíste da linha');
-    expect(message!.lines.quick).not.toContain('não pertence à linha');
   });
 });
 
@@ -185,11 +187,12 @@ describe('TEST 4 — alternativa conhecida', () => {
     );
     expect(message).not.toBeNull();
     expect(message!.repertoireStatus).toBe('alternative');
-    expect(message!.repertoireStatusLabel).toBe('Alternativa conhecida');
+    expect(message!.repertoireStatusLabel).toBe('Alternativa do repertório');
     expect(message!.deviation).toBeNull();
     expect(message!.quality).toBe('interesting');
-    expect(message!.qualityLabel).toBe('Alternativa interessante');
-    expect(message!.sections.why).toContain('alternativa conhecida');
+    expect(message!.qualityLabel).toBe('Alternativa do repertório');
+    expect(message!.sections.why).toContain('alternativa do repertório');
+    expect(message!.lines.quick).toContain('alternativa do repertório');
   });
 
   it('classifica e3 antes de Bf4 como erro estratégico do repertório', () => {
@@ -442,8 +445,8 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
     const recognitionOnLine = trackRepertoire({ courseId: 'london', startFen: START, moves: onLine.moves });
     expect(recognitionOnLine.isExploring).toBe(false);
 
-    // 1.d4 Nf6: o adversário sai da linha estudada (a resposta esperada era ...d5).
-    const { moves, endFen } = history([START], ['d4', 'Nf6']);
+    // 1.d4 Nc6: o adversário sai de todas as linhas estudadas do London.
+    const { moves, endFen } = history([START], ['d4', 'Nc6']);
     const recognition = trackRepertoire({ courseId: 'london', startFen: START, moves });
     expect(recognition.isExploring).toBe(true);
     expect(recognition.opponentLeftLine).toBe(true);
@@ -468,7 +471,7 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
     expect(message).not.toBeNull();
     expect(message!.exploring).toBe(true);
     expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
-    expect(message!.qualityLabel).not.toBe('Alternativa interessante');
+    expect(message!.qualityLabel).not.toBe('Alternativa do repertório');
 
     // Com motor: fora do repertório não mostra rótulo positivo nem recomenda a jogada já feita.
     const withEngine = teachUserMove(
@@ -488,6 +491,42 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
     );
     expect(withEngine!.quality).toBeNull();
     expect(withEngine!.lines.quick).not.toContain(`procura ${userMove.san}`);
+  });
+});
+
+describe('TEST 12 — fim da linha teórica e transição para meio-jogo', () => {
+  it('reconhece o fim da linha estudada e continua o coaching como jogo normal', () => {
+    const line = COURSE_LINES.london[0];
+    const full = history([START], [...line.moves, 'a6']);
+    const recognition = trackRepertoire({ courseId: 'london', startFen: START, moves: full.moves });
+    expect(recognition.openingComplete).toBe(true);
+    expect(recognition.isExploring).toBe(false);
+    expect(recognition.opponentLeftLine).toBe(false);
+    expect(recognition.openingLineName).toBe(line.name);
+
+    const userMove = play(full.endFen, 'a4');
+    const recognitionAfter = trackRepertoire({
+      courseId: 'london',
+      startFen: START,
+      moves: [...full.moves, { san: userMove.san, from: userMove.from, to: userMove.to }],
+    });
+    expect(recognitionAfter.openingComplete).toBe(true);
+    expect(recognitionAfter.isExploring).toBe(false);
+
+    const message = teachUserMove(
+      userInput({
+        fenBefore: full.endFen,
+        san: userMove.san,
+        from: userMove.from,
+        to: userMove.to,
+        recognition: recognitionAfter,
+      }),
+    );
+    expect(message).not.toBeNull();
+    expect(message!.exploring).toBe(false);
+    expect(message!.deviation).toBeNull();
+    expect(message!.lines.quick).toContain('meio-jogo');
+    expect(message!.lines.quick).not.toContain('Fora da linha estudada');
   });
 });
 

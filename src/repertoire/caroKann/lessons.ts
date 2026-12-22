@@ -273,4 +273,65 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'caro-kann-m5',
+    number: 5,
+    title: 'Treino de meio-jogo após o Caro-Kann',
+    summary: 'Posições reais do Caro-Kann com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    side: 'b',
+    theory: [
+      'Na variante clássica, depois de ...Bxd3 e Qxd3, as pretas abrem a diagonal do bispo de f8 com ...e6 e preparam o roque curto.',
+      'Na variante Karpov, o cavalo de f6 captura em e4 para eliminar o cavalo central branco e manter a estrutura sólida.',
+      'Quando as brancas rocam longo, ...Be7 completa o desenvolvimento e prepara o roque curto com segurança.',
+      'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
+    ],
+    steps: [
+      {
+        id: 'ck-m5-s1',
+        fen: 'r2qkbnr/pp1nppp1/2p4p/7P/3P4/3Q1NN1/PPP2PP1/R1B1K2R b KQkq - 0 10',
+        expected: 'e6',
+        prompt: 'As brancas recapturaram em d3. Abre a diagonal do bispo de f8 e prepara o roque.',
+        hint: 'O peão de e7 avança uma casa.',
+        feedback: 'e6: liberta o bispo de f8, prepara ...Be7 e ...O-O e mantém o centro sólido.',
+      },
+      {
+        id: 'ck-m5-s2',
+        fen: 'r1bqk2r/pp1n1pp1/2pbpn1p/8/3PN3/3B1N2/PPP1QPPP/R1B1K2R b KQkq - 1 9',
+        expected: 'Nxe4',
+        prompt: 'As brancas jogaram Ne4 e ocuparam o centro. Elimina o cavalo central.',
+        hint: 'O cavalo de f6 captura o cavalo branco de e4.',
+        feedback: 'Nxe4: remove o cavalo ativo das brancas e mantém a estrutura de peões sólida.',
+      },
+      {
+        id: 'ck-m5-s3',
+        fen: 'r3kbnr/ppqn1pp1/2p1p2p/7P/3P4/3Q1NN1/PPPB1PP1/2KR3R b kq - 5 13',
+        expected: 'Be7',
+        prompt: 'As brancas rocaram longo. Desenvolve o bispo de f8.',
+        hint: 'O bispo de f8 vai para e7, na diagonal livre.',
+        feedback: 'Be7: o bispo fica ativo, o rei fica pronto para rocar e as peças completam o desenvolvimento.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Depois de ...Bxd3 e Qxd3 na Caro-Kann clássica, porque se joga ...e6?',
+        options: [
+          'Para abrir a diagonal do bispo de f8 e preparar o roque curto.',
+          'Para atacar imediatamente a dama branca de d3.',
+          'Para impedir o roque das brancas.',
+        ],
+        answer: 0,
+        explanation: '...e6 liberta o bispo de f8 e prepara ...Be7 e ...O-O, mantendo o centro sólido.',
+      },
+      {
+        question: 'Na variante Karpov, o que faz ...Nxe4?',
+        options: [
+          'Elimina o cavalo central branco e mantém a estrutura sólida.',
+          'Ganha a dama branca de e2.',
+          'Abre o roque das brancas.',
+        ],
+        answer: 0,
+        explanation: 'A troca do cavalo central reduz a atividade das brancas e mantém a posição preta sólida.',
+      },
+    ],
+  },
 ];

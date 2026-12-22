@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { Check, Eye, Lightbulb, RotateCcw, X } from 'lucide-react';
 import { ChessBoardView } from '../chessboard/ChessBoardView';
@@ -25,19 +25,33 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
   const [hintIndex, setHintIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [waitingReply, setWaitingReply] = useState(false);
   const recordedRef = useRef(false);
+  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const solution = exercise.solution ?? [exercise.expected];
 
   const finished = solved || revealed;
+  const busy = finished || waitingReply;
   const sideLabel = exercise.side === 'w' ? 'brancas' : 'pretas';
+  const totalUserMoves = Math.ceil(solution.length / 2);
+  const currentUserMove = Math.min(totalUserMoves, Math.floor(stepIndex / 2) + 1);
+
+  useEffect(
+    () => () => {
+      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
+    },
+    [],
+  );
 
   const legalTargets = useMemo(() => {
-    if (finished || !selected) return [];
+    if (busy || !selected) return [];
     try {
       return legalTargetSquares(new Chess(fen), selected);
     } catch {
       return [];
     }
-  }, [fen, selected, finished]);
+  }, [fen, selected, busy]);
 
   const record = useCallback(
     async (correct: boolean) => {
@@ -58,32 +72,53 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
 
   const applyMove = useCallback(
     (from: string, to: string, promotion?: string): boolean => {
-      if (finished) return false;
+      if (busy) return false;
       const chess = new Chess(fen);
       try {
         const move = chess.move({ from, to, promotion: promotion ?? 'q' });
-        if (move.san === exercise.expected) {
-          setFen(move.after);
-          setLastMove({ from: move.from, to: move.to });
+        if (move.san !== solution[stepIndex]) {
           setSelected(null);
+          setWrong((count) => count + 1);
+          return true;
+        }
+        setSelected(null);
+        const nextFen = move.after;
+        setFen(nextFen);
+        setLastMove({ from: move.from, to: move.to });
+        const nextIndex = stepIndex + 1;
+        if (nextIndex >= solution.length) {
           setSolved(true);
           setWrong(0);
           void record(true);
         } else {
-          setSelected(null);
-          setWrong((count) => count + 1);
+          // Resposta forçada do adversário: aplica automaticamente e mantém o tabuleiro bloqueado.
+          const replySan = solution[nextIndex];
+          setWaitingReply(true);
+          replyTimerRef.current = setTimeout(() => {
+            const replyChess = new Chess(nextFen);
+            try {
+              const replyMove = replyChess.move(replySan);
+              setFen(replyMove.after);
+              setLastMove({ from: replyMove.from, to: replyMove.to });
+            } catch {
+              // A solução é validada nos testes; não deve falhar.
+            }
+            setStepIndex(nextIndex + 1);
+            setWaitingReply(false);
+            replyTimerRef.current = null;
+          }, 450);
         }
         return true;
       } catch {
         return false;
       }
     },
-    [exercise.expected, fen, finished, record],
+    [busy, fen, record, solution, stepIndex],
   );
 
   const handleSquareClick = useCallback(
     (square: string) => {
-      if (finished) return;
+      if (busy) return;
       let chess: Chess;
       try {
         chess = new Chess(fen);
@@ -102,7 +137,7 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
       if (piece && piece.color === chess.turn()) setSelected(square);
       else setSelected(null);
     },
-    [applyMove, fen, finished, legalTargets, selected],
+    [applyMove, fen, busy, legalTargets, selected],
   );
 
   const handleMove = useCallback(
@@ -113,6 +148,10 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
   );
 
   const reset = () => {
+    if (replyTimerRef.current) {
+      clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
     recordedRef.current = false;
     setFen(exercise.fen);
     setSelected(null);
@@ -121,10 +160,17 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
     setRevealed(false);
     setWrong(0);
     setHintIndex(0);
+    setStepIndex(0);
+    setWaitingReply(false);
     setSaveError(null);
   };
 
   const showSolution = () => {
+    if (replyTimerRef.current) {
+      clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+    setWaitingReply(false);
     setRevealed(true);
     setSelected(null);
     void record(false);
@@ -141,7 +187,22 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
           <p className="mt-1 text-sm text-ink-muted">{exercise.objective}</p>
           <p className="mt-1 text-xs text-ink-faint">
             Jogas com as {sideLabel} · nível {levelLabel(exercise.difficulty)}
+            {totalUserMoves > 1 ? ` · ${totalUserMoves} jogadas tuas` : ''}
           </p>
+          {exercise.source && (
+            <p className="mt-1 text-xs text-ink-faint">
+              Fonte:{' '}
+              <a
+                href={exercise.source.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-info underline-offset-2 hover:underline"
+              >
+                {exercise.source.name}
+              </a>
+              {exercise.source.rating ? ` · rating ${exercise.source.rating}` : ''}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {entry?.solved && (
@@ -162,7 +223,7 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
         <ChessBoardView
           fen={fen}
           orientation={exercise.side}
-          interactive={!finished}
+          interactive={!busy}
           selectedSquare={selected}
           legalTargets={legalTargets}
           lastMove={lastMove}
@@ -177,17 +238,27 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
       </div>
 
       <div className="mt-4 space-y-2">
+        {waitingReply && (
+          <p role="status" className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted">
+            O adversário está a responder…
+          </p>
+        )}
+        {!finished && !waitingReply && totalUserMoves > 1 && (
+          <p className="text-xs text-ink-faint">
+            Jogada {currentUserMove} de {totalUserMoves} desta combinação.
+          </p>
+        )}
         {solved && (
           <p role="status" className="rounded-lg border border-positive/25 bg-positive-soft px-3 py-2 text-sm text-positive">
-            <span className="font-semibold">Certo: {exercise.expected}.</span> {exercise.explanation}
+            <span className="font-semibold">Certo: {solution.join(' ')}.</span> {exercise.explanation}
           </p>
         )}
         {revealed && !solved && (
           <p role="status" className="rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-sm text-warn">
-            <span className="font-semibold">Solução: {exercise.expected}.</span> {exercise.explanation}
+            <span className="font-semibold">Solução: {solution.join(' ')}.</span> {exercise.explanation}
           </p>
         )}
-        {!finished && wrong > 0 && (
+        {!busy && wrong > 0 && (
           <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
             Essa jogada não é a solução. Tenta outra vez.
           </p>
@@ -209,7 +280,7 @@ export function TacticPlayer({ exercise, entry, onRecord }: TacticPlayerProps) {
               <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
               {hintIndex >= exercise.hints.length ? 'Sem mais pistas' : `Ver pista (${hintIndex + 1}/${exercise.hints.length})`}
             </button>
-            <button type="button" className="btn-ghost text-xs" onClick={showSolution}>
+            <button type="button" className="btn-ghost text-xs" onClick={showSolution} disabled={waitingReply}>
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Ver solução
             </button>

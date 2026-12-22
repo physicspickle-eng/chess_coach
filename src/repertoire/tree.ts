@@ -3,6 +3,7 @@ import type { PlayerColor } from '../types/chess';
 import { findCourse, type Course, type CourseId } from './courses';
 import type { LessonStep } from './types';
 import { COMMON_MISTAKES, KNOWN_ALTERNATIVES } from './alternatives';
+import { COURSE_LINES } from './lines';
 
 export type MoveRole = 'mainline' | 'alternative';
 
@@ -173,6 +174,76 @@ function buildTree(course: Course): OpeningTree {
           }
           move.reply = reply;
           move.nextNodeId = nextNode.id;
+        }
+      }
+    }
+  }
+
+  // 1b. Linhas teóricas estudadas (aprofunda a árvore e liga as situações da abertura).
+  const courseSide = course.lessons[0]?.side ?? 'w';
+  for (const line of COURSE_LINES[course.id] ?? []) {
+    const fens: string[] = [];
+    const chess = new Chess();
+    let valid = true;
+    fens.push(chess.fen());
+    for (const san of line.moves) {
+      try {
+        chess.move(san);
+      } catch {
+        valid = false;
+        break;
+      }
+      fens.push(chess.fen());
+    }
+    if (!valid) continue;
+
+    for (let index = 0; index < line.moves.length; index += 1) {
+      const san = line.moves[index];
+      const fenBefore = fens[index];
+      const turn = new Chess(fenBefore).turn();
+      if (turn !== courseSide) continue;
+      const node = ensureNode(fenBefore, courseSide);
+      if (!node.objective) node.objective = line.summary;
+      if (!node.plan) node.plan = line.summary;
+      const played = applySan(node.fen, san);
+      if (!played) continue;
+      let move =
+        node.expectedMoves.find((item) => item.san === san) ??
+        node.alternatives.find((item) => item.san === san) ??
+        null;
+      if (!move) {
+        move = {
+          san,
+          from: played.from,
+          to: played.to,
+          promotion: played.promotion,
+          role: node.expectedMoves.length === 0 ? 'mainline' : 'alternative',
+          note: `${line.name}: jogada estudada da linha.`,
+          reply: null,
+          nextNodeId: null,
+        };
+        if (node.expectedMoves.length === 0) node.expectedMoves.push(move);
+        else node.alternatives.push(move);
+      }
+      // Liga a resposta do adversário e a posição seguinte do utilizador.
+      if (index + 1 < line.moves.length) {
+        const replySan = line.moves[index + 1];
+        const replyPlayed = applySan(fens[index + 1], replySan);
+        if (replyPlayed) {
+          if (!move.reply) {
+            move.reply = { san: replySan, from: replyPlayed.from, to: replyPlayed.to, fen: replyPlayed.fen };
+          }
+          const nextFen = fens[index + 2];
+          if (nextFen) {
+            const nextTurn = new Chess(nextFen).turn();
+            if (nextTurn === courseSide) {
+              const nextNode = ensureNode(nextFen, courseSide);
+              if (!nextNode.objective) nextNode.objective = line.summary;
+              if (!nextNode.plan) nextNode.plan = line.summary;
+              linkNext(node, nextNode.id);
+              if (!move.nextNodeId) move.nextNodeId = nextNode.id;
+            }
+          }
         }
       }
     }

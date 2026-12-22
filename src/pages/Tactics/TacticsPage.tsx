@@ -29,14 +29,27 @@ export function TacticsPage() {
   }, [progress]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [category, setCategory] = useState<string>('all');
+  const filtered = useMemo(
+    () => (category === 'all' ? TACTIC_EXERCISES : TACTIC_EXERCISES.filter((exercise) => exercise.category === category)),
+    [category],
+  );
   const selected = TACTIC_EXERCISES.find((exercise) => exercise.id === (selectedId ?? defaultId)) ?? TACTIC_EXERCISES[0];
+
+  const changeCategory = (next: string) => {
+    setCategory(next);
+    const list = next === 'all' ? TACTIC_EXERCISES : TACTIC_EXERCISES.filter((exercise) => exercise.category === next);
+    if (list.length > 0 && !list.some((exercise) => exercise.id === selected.id)) {
+      setSelectedId(list[0].id);
+    }
+  };
 
   return (
     <div>
       <PageHeader
         eyebrow="Táticas"
         title="Exercícios táticos"
-        subtitle="Posições de treino com objetivo, pistas progressivas e explicação da solução. Os exercícios falhados voltam a aparecer na revisão espaçada. O progresso fica guardado neste dispositivo."
+        subtitle="Desafios de tática com solução multi-lance, pistas progressivas e explicação. Inclui puzzles reais da base aberta da Lichess (com fonte e rating) e exercícios locais. O progresso fica guardado neste dispositivo."
       />
 
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo das táticas">
@@ -82,11 +95,26 @@ export function TacticsPage() {
 
         <aside className="space-y-4 lg:col-span-5">
           <section className="card card-pad" aria-labelledby="exercise-list-title">
-            <h2 id="exercise-list-title" className="text-sm font-semibold text-ink">
-              Exercícios
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="exercise-list-title" className="text-sm font-semibold text-ink">
+                Exercícios
+              </h2>
+              <select
+                aria-label="Filtrar por categoria"
+                value={category}
+                onChange={(event) => changeCategory(event.target.value)}
+                className="max-w-[13rem] rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-ink-muted"
+              >
+                <option value="all">Todas as categorias ({TACTIC_EXERCISES.length})</option>
+                {TACTIC_CATEGORIES.filter((item) => exercisesByCategory(item.name).length > 0).map((item) => (
+                  <option key={item.name} value={item.name}>
+                    {item.name} ({exercisesByCategory(item.name).length})
+                  </option>
+                ))}
+              </select>
+            </div>
             <ul className="mt-3 divide-y divide-line">
-              {TACTIC_EXERCISES.map((exercise) => {
+              {filtered.map((exercise) => {
                 const entry = progress[exercise.id];
                 const active = exercise.id === selected.id;
                 return (
@@ -119,7 +147,7 @@ export function TacticsPage() {
 
           <section className="card card-pad" aria-labelledby="categories-title">
             <h2 id="categories-title" className="text-sm font-semibold text-ink">
-              Categorias previstas
+              Categorias
             </h2>
             <ul className="mt-3 space-y-2">
               {TACTIC_CATEGORIES.map((category) => {

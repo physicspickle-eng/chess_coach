@@ -33,6 +33,13 @@ export const SLAV_MODULES: LessonModule[] = [
     summary: 'Desenvolvimento completo, roque e a quebra ...e5 na linha principal da Slav.',
     status: 'available',
   },
+  {
+    id: 'slav-m5',
+    number: 5,
+    title: 'Treino de meio-jogo após a Slav',
+    summary: 'Posições reais da Slav com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
 ];
 
 export const SLAV_BASE_SEQUENCE = ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'dxc4'] as const;

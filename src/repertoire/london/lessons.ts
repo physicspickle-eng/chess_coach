@@ -499,4 +499,57 @@ export const LONDON_LESSONS: LondonLesson[] = [
       },
     ],
   },
+  {
+    id: 'london-m9',
+    number: 9,
+    side: 'w',
+    title: 'Treino de meio-jogo após o London',
+    summary: 'Posições reais da linha London com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    theory: [
+      'Com a estrutura London montada, o meio-jogo gira à volta de duas ideias: a quebra central e4 e a melhoria das peças.',
+      'Contra o fianchetto ...g6, quando as pretas jogam ...e5, o bispo de f4 é atacado. Recuar para h2 mantém o bispo ativo na diagonal que olha para e5.',
+      'Quando as pretas juntam ...Bd6 e ...Bf5, a troca de bispos em d6 simplifica a posição e mantém uma estrutura sólida para o meio-jogo.',
+      'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
+    ],
+    steps: [
+      {
+        id: 'm9-s1',
+        fen: 'r1bq1rk1/p4ppp/1pnbpn2/2pp4/3P4/2PBPNB1/PP1N1PPP/R2QK2R w KQ - 0 9',
+        expected: 'e4',
+        prompt: 'A estrutura London está montada. Faz a quebra central típica.',
+        hint: 'O peão de e3 avança duas casas para e4.',
+        feedback: 'e4: a quebra central do London. Abre o centro e ativa as peças quando as pretas já rocaram.',
+      },
+      {
+        id: 'm9-s2',
+        fen: 'r1b1qrk1/pppn1pbp/3p1np1/4p3/3P1B2/2P1PN1P/PP2BPP1/RN1Q1RK1 w - - 0 9',
+        expected: 'Bh2',
+        prompt: 'As pretas jogaram ...e5 e atacaram o teu bispo de f4. Salva-o mantendo a diagonal.',
+        hint: 'O bispo de f4 recua para h2, passando por g3.',
+        feedback: 'Bh2: o bispo sai do ataque de ...e5 e continua a olhar para e5 e para a ala da dama.',
+      },
+      {
+        id: 'm9-s3',
+        fen: 'r2qk2r/pppn1ppp/3bpn2/3p1b2/3P4/2P1PNB1/PP3PPP/RN1QKB1R w KQkq - 3 7',
+        expected: 'Bxd6',
+        prompt: 'As pretas juntaram ...Bd6 e ...Bf5. Simplifica a posição trocando o bispo de g3.',
+        hint: 'O bispo de g3 captura o bispo preto de d6 pela diagonal f4-e5-d6.',
+        feedback: 'Bxd6: troca o bispo preto ativo e mantém uma estrutura sólida para o meio-jogo.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Qual é a quebra central típica do London quando as peças estão desenvolvidas?',
+        options: ['e4, com o peão de e3.', 'c5, com o peão de c4.', 'f4, com o peão de f2.'],
+        answer: 0,
+        explanation: 'Com d4, c3 e e3 no centro, e4 abre a posição e dá espaço às peças brancas.',
+      },
+      {
+        question: 'Quando ...e5 ataca o bispo de f4 na estrutura com ...g6, qual é o recuo natural?',
+        options: ['Bh2, mantendo o bispo na diagonal.', 'Bc1, voltando à casa inicial.', 'Bxb8, trocando o bispo pelo cavalo.'],
+        answer: 0,
+        explanation: 'Bh2 tira o bispo do ataque e mantém a diagonal ativa em direção a e5.',
+      },
+    ],
+  },
 ];

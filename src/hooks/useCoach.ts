@@ -21,6 +21,10 @@ export type CoachState = {
   exploring: boolean;
   /** O adversário saiu da linha estudada. */
   opponentLeftLine: boolean;
+  /** A linha teórica estudada terminou e o jogo entrou em meio-jogo normal. */
+  openingComplete: boolean;
+  /** Nome da linha estudada correspondente à posição atual. */
+  openingLineName: string | null;
   /** Mensagem principal: jogada do utilizador (ou jogada do adversário em revisão). */
   message: TeachingMessage | null;
   /** Aviso curto da jogada do adversário (ameaça ou mudança de linha). */
@@ -38,6 +42,8 @@ const createInitialState = (): CoachState => ({
   isUserMove: false,
   exploring: false,
   opponentLeftLine: false,
+  openingComplete: false,
+  openingLineName: null,
   message: null,
   notice: null,
   loading: false,
@@ -176,6 +182,8 @@ export function useCoach(params: {
       isUserMove: primaryNumber !== null || currentIsUser,
       exploring: recognitionCurrent.isExploring,
       opponentLeftLine: recognitionCurrent.opponentLeftLine,
+      openingComplete: recognitionCurrent.openingComplete,
+      openingLineName: recognitionCurrent.openingLineName,
       message: cachedPrimary ?? (primaryKey && previous.message && previous.moveNumber === primaryNumber ? previous.message : null),
       notice: null,
       loading: true,
@@ -239,6 +247,8 @@ export function useCoach(params: {
           isUserMove: primaryNumber !== null || currentIsUser,
           exploring: recognitionCurrent.isExploring,
           opponentLeftLine: recognitionCurrent.opponentLeftLine,
+          openingComplete: recognitionCurrent.openingComplete,
+          openingLineName: recognitionCurrent.openingLineName,
           message,
           notice,
           loading: false,
@@ -253,6 +263,8 @@ export function useCoach(params: {
           isUserMove: primaryNumber !== null || currentIsUser,
           exploring: recognitionCurrent.isExploring,
           opponentLeftLine: recognitionCurrent.opponentLeftLine,
+          openingComplete: recognitionCurrent.openingComplete,
+          openingLineName: recognitionCurrent.openingLineName,
           message: null,
           notice: null,
           loading: false,

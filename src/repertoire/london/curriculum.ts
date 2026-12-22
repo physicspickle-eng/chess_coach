@@ -64,6 +64,13 @@ export const LONDON_MODULES: LessonModule[] = [
     summary: 'Transição para o meio-jogo através de partidas completas explicadas passo a passo.',
     status: 'planned',
   },
+  {
+    id: 'london-m9',
+    number: 9,
+    title: 'Treino de meio-jogo após o London',
+    summary: 'Posições reais da linha London com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
 ];
 
 export const LONDON_BASE_SEQUENCE = ['d4', 'Bf4', 'e3', 'Nf3', 'c3', 'Bd3', 'Nbd2', 'O-O'] as const;

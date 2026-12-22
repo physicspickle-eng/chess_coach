@@ -273,4 +273,65 @@ export const SLAV_LESSONS: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'slav-m5',
+    number: 5,
+    title: 'Treino de meio-jogo após a Slav',
+    summary: 'Posições reais da Slav com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    side: 'b',
+    theory: [
+      'Na linha principal, depois de as brancas recuperarem c4, ...Bb4 crava o cavalo de c3 ao rei branco em e1 e desenvolve o bispo com ganho de tempo.',
+      'Na Slav de troca, ...Bd6 coloca o bispo na diagonal d6-e5-f4 e prepara o roque curto.',
+      'Na linha com ...Na6 e ...Bg4, ...Bxf3 troca o bispo pelo cavalo de f3 e obriga as brancas a recapturar, mantendo a posição ativa.',
+      'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
+    ],
+    steps: [
+      {
+        id: 'sl-m5-s1',
+        fen: 'rn1qkb1r/pp3ppp/2p1pn2/5b2/P1BP4/2N1PN2/1P3PPP/R1BQK2R b KQkq - 0 7',
+        expected: 'Bb4',
+        prompt: 'As brancas recuperaram c4. Desenvolve o bispo de f8 com pressão sobre o cavalo de c3.',
+        hint: 'O bispo de f8 vai para b4, pela diagonal e7-d6-c5-b4.',
+        feedback: '...Bb4: crava o cavalo de c3 ao rei de e1 e desenvolve o bispo com ganho de tempo.',
+      },
+      {
+        id: 'sl-m5-s2',
+        fen: 'r1bqkb1r/pp3ppp/2n1pn2/3p4/3P1B2/2N1PN2/PP3PPP/R2QKB1R b KQkq - 0 7',
+        expected: 'Bd6',
+        prompt: 'Na Slav de troca, desenvolve o bispo de f8 para uma casa ativa.',
+        hint: 'O bispo de f8 vai para d6, pela diagonal e7-d6.',
+        feedback: '...Bd6: o bispo ocupa a diagonal d6-e5-f4, ataca o bispo branco e prepara o roque curto.',
+      },
+      {
+        id: 'sl-m5-s3',
+        fen: 'r2qkb1r/pp2pppp/n1p2n2/8/P1BPP1b1/2N2N2/1P3PPP/R1BQK2R b KQkq - 0 7',
+        expected: 'Bxf3',
+        prompt: 'O bispo de g4 pode trocar pelo cavalo de f3 e estragar a estrutura branca.',
+        hint: 'O bispo de g4 captura o cavalo de f3.',
+        feedback: '...Bxf3: troca o bispo pelo cavalo de f3 e obriga as brancas a recapturar com o peão ou a dama.',
+      },
+    ],
+    quiz: [
+      {
+        question: 'Na Slav principal, qual é a ideia de ...Bb4 depois de as brancas recuperarem c4?',
+        options: [
+          'Cravar o cavalo de c3 ao rei e1 e desenvolver o bispo com tempo.',
+          'Atacar imediatamente o peão de b2.',
+          'Impedir o roque curto das brancas.',
+        ],
+        answer: 0,
+        explanation: 'O bispo de b4 ataca o cavalo de c3, que não pode sair sem expor o rei de e1.',
+      },
+      {
+        question: 'Na Slav de troca, o que faz ...Bd6?',
+        options: [
+          'Desenvolve o bispo para a diagonal d6-e5-f4 e prepara o roque curto.',
+          'Troca imediatamente a dama branca.',
+          'Bloqueia o peão de c6.',
+        ],
+        answer: 0,
+        explanation: '...Bd6 dá ao bispo uma diagonal ativa e permite ...O-O na jogada seguinte.',
+      },
+    ],
+  },
 ];

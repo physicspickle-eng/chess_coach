@@ -1,8 +1,6 @@
 import { GraduationCap, ShieldAlert, Sparkles } from 'lucide-react';
 import { Toggle } from '../common/Toggle';
 import type { CoachState } from '../../hooks/useCoach';
-import { QUALITY_THRESHOLDS } from '../../coach/coach';
-import type { ExplanationLevel } from '../../coach/teaching';
 import { COURSES, type CourseId } from '../../repertoire/courses';
 import { CoachBubble, TeachingMessageView } from './TeachingMessageView';
 
@@ -12,8 +10,6 @@ type CoachPanelProps = {
   onChangeCourse: (courseId: CourseId) => void;
   showArrows: boolean;
   onToggleArrows: (value: boolean) => void;
-  level: ExplanationLevel;
-  onLevelChange: (level: ExplanationLevel) => void;
   onReturnToRepertoire: () => void;
   onExploreAlternative: () => void;
   deviationActionsVisible: boolean;
@@ -28,14 +24,24 @@ export function CoachPanel({
   onChangeCourse,
   showArrows,
   onToggleArrows,
-  level,
-  onLevelChange,
   onReturnToRepertoire,
   onExploreAlternative,
   deviationActionsVisible,
   recommended,
 }: CoachPanelProps) {
-  const { moveNumber, san, lastMoveSan, message, notice, loading, error, exploring, opponentLeftLine } = coach;
+  const {
+    moveNumber,
+    san,
+    lastMoveSan,
+    message,
+    notice,
+    loading,
+    error,
+    exploring,
+    opponentLeftLine,
+    openingComplete,
+    openingLineName,
+  } = coach;
   const course = COURSES.find((item) => item.id === courseId) ?? COURSES[0];
 
   return (
@@ -61,6 +67,15 @@ export function CoachPanel({
           </select>
         </label>
       </div>
+
+      {openingComplete ? (
+        <p className="mt-3 rounded-xl border border-positive/25 bg-positive-soft px-3 py-2 text-xs leading-relaxed text-positive">
+          Abertura concluída. A linha teórica terminou; o treinador continua a analisar as tuas jogadas como
+          meio-jogo.
+        </p>
+      ) : openingLineName ? (
+        <p className="mt-2 text-[11px] text-ink-faint">Linha em estudo: {openingLineName}</p>
+      ) : null}
 
       <div className="mt-4 space-y-3">
         {recommended ? (
@@ -104,8 +119,6 @@ export function CoachPanel({
           <>
             <TeachingMessageView
               message={message}
-              level={level}
-              onLevelChange={onLevelChange}
               showDeviationActions={deviationActionsVisible}
               onReturn={onReturnToRepertoire}
               onExplore={onExploreAlternative}
@@ -122,7 +135,7 @@ export function CoachPanel({
                 </p>
               </CoachBubble>
             )}
-            {notice && <TeachingMessageView message={notice} level="quick" compact />}
+            {notice && <TeachingMessageView message={notice} compact />}
             {loading && (
               <p className="pl-10 text-[11px] text-ink-faint" role="status">
                 A verificar a resposta do adversário…
@@ -130,7 +143,7 @@ export function CoachPanel({
             )}
           </>
         ) : notice ? (
-          <TeachingMessageView message={notice} level="quick" compact />
+          <TeachingMessageView message={notice} compact />
         ) : exploring ? (
           <CoachBubble tone="info">
             <p className="text-info">
@@ -160,20 +173,17 @@ export function CoachPanel({
       <details className="border-t border-line pt-3 text-xs text-ink-muted">
         <summary className="flex cursor-pointer items-center gap-1.5 font-medium transition-colors hover:text-ink">
           <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-          Como classificamos as jogadas?
+          Como o treinador explica as jogadas?
         </summary>
         <ul className="mt-2 space-y-1 leading-relaxed">
-          <li>Excelente: coincide com a melhor jogada do Stockfish.</li>
-          <li>Boa jogada: perde até {QUALITY_THRESHOLDS.good / 100} pontos de peão.</li>
-          <li>Alternativa interessante: fora da linha principal, mas jogável segundo o motor.</li>
-          <li>Imprecisão: perde até {QUALITY_THRESHOLDS.inaccuracy / 100} pontos de peão.</li>
-          <li>Erro: perde até {QUALITY_THRESHOLDS.mistake / 100} pontos de peão.</li>
-          <li>Erro grave: perde mais de {QUALITY_THRESHOLDS.mistake / 100} pontos de peão.</li>
+          <li>Linha estudada: a jogada principal do curso.</li>
+          <li>Alternativa do repertório: jogada conhecida do curso, fora da linha principal do módulo.</li>
+          <li>Fora do repertório: jogada que sai da linha estudada.</li>
+          <li>Sugestão do Stockfish: melhor jogada do motor quando não é a tua jogada nem a do repertório.</li>
         </ul>
         <p className="mt-2 leading-relaxed">
-          A classificação de qualidade vem do Stockfish WASM neste dispositivo. A linha do repertório e os planos vêm
-          dos cursos. São informações diferentes: uma jogada da linha estudada pode não ser a melhor do motor. Sem
-          motor, o treinador dá orientação estratégica e indica que não foi verificada.
+          O treinador dá uma explicação curta da tua jogada e indica o próximo passo. A linha do curso vem do
+          repertório. O Stockfish corre neste dispositivo e só aparece quando sugere uma jogada diferente.
         </p>
       </details>
     </section>

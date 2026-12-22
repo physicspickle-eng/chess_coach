@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import type { PlayerColor } from '../types/chess';
 import { findCourse, type CourseId } from '../repertoire/courses';
 import { getOpeningTree, nodeForFen, positionKey, type OpeningNode, type TreeMove, type TreeReply } from '../repertoire/tree';
+import { matchOpeningLines } from '../repertoire/lines';
 
 export type PlayedMove = {
   san: string;
@@ -42,6 +43,10 @@ export type RepertoireRecognition = {
   isExploring: boolean;
   /** O adversário saiu da linha estudada (jogada diferente da resposta esperada). */
   opponentLeftLine: boolean;
+  /** A linha teórica estudada terminou e o jogo entrou em meio-jogo normal. */
+  openingComplete: boolean;
+  /** Nome da linha estudada que corresponde à posição atual. */
+  openingLineName: string | null;
   lastNodeId: string | null;
 };
 
@@ -76,6 +81,8 @@ export function trackRepertoire(params: {
       deviation: null,
       isExploring: false,
       opponentLeftLine: false,
+      openingComplete: false,
+      openingLineName: null,
       lastNodeId: null,
     };
     return empty;
@@ -87,9 +94,12 @@ export function trackRepertoire(params: {
   let opponentLeftLine = false;
   let expectedReply: TreeReply | null = null;
   let lastNodeId = startNode?.id ?? null;
+  const playedSoFar: PlayedMove[] = [];
 
   for (let index = 0; index < params.moves.length; index += 1) {
     const move = params.moves[index];
+    playedSoFar.push(move);
+    const lineCovered = matchOpeningLines(course.id, playedSoFar).covered;
     const fenBefore = chess.fen();
     const turn = chess.turn() as PlayerColor;
     const nodeBefore = nodeForFen(tree, fenBefore);
@@ -101,7 +111,7 @@ export function trackRepertoire(params: {
         if (nodeBefore) {
           const mainline = matchesMove(nodeBefore.expectedMoves, move);
           const alternative = matchesMove(nodeBefore.alternatives, move);
-          if (!mainline && !alternative) {
+          if (!mainline && !alternative && !lineCovered) {
             deviation = {
               moveIndex: index,
               san: move.san,
@@ -119,9 +129,9 @@ export function trackRepertoire(params: {
             expectedReply = (mainline ?? alternative)?.reply ?? null;
           }
         } else {
-          // A posição já não está na árvore. Pode ser um FEN inicial fora do curso
-          // ou uma jogada do utilizador depois de o adversário ter saído da linha.
-          offLine = true;
+          // A posição já não está na árvore. Pode ser um FEN inicial fora do curso,
+          // uma linha estudada mais profunda ou uma jogada fora da linha.
+          if (!lineCovered) offLine = true;
           expectedReply = null;
         }
       } else {
@@ -135,7 +145,7 @@ export function trackRepertoire(params: {
     } else {
       if (!deviation && !offLine) {
         if (opponentHadExpectedReply) {
-          if (!expectedReply || move.san !== expectedReply.san) {
+          if ((!expectedReply || move.san !== expectedReply.san) && !lineCovered) {
             offLine = true;
             opponentLeftLine = true;
           }
@@ -148,9 +158,9 @@ export function trackRepertoire(params: {
       }
       if (!deviation && !offLine && !opponentHadExpectedReply) {
         // Sem resposta esperada (início de um curso de pretas ou fim da linha):
-        // só continuamos dentro do repertório se a posição entrar na árvore.
+        // continuamos dentro do repertório se a posição entrar na árvore ou numa linha estudada.
         const afterNode = tree.nodesByKey.get(positionKey(chess.fen())) ?? null;
-        if (!afterNode) {
+        if (!afterNode && !lineCovered) {
           offLine = true;
           opponentLeftLine = true;
         }
@@ -169,10 +179,17 @@ export function trackRepertoire(params: {
 
   const currentFen = chess.fen();
   const currentNode = nodeForFen(tree, currentFen);
-  const userToMove = (chess.turn() as PlayerColor) === userSide;
-  const expectedMoves = currentNode && userToMove ? currentNode.expectedMoves : [];
-  const inRepertoire = currentNode !== null && !deviation;
-  const isExploring = (deviation !== null || offLine) && currentNode === null;
+  const currentTurn = chess.turn() as PlayerColor;
+  const userToMove = currentTurn === userSide;
+  const lineMatch = matchOpeningLines(course.id, params.moves);
+  // A linha termina quando já foi toda jogada e o próximo lance é do utilizador
+  // (a linha acabou num lance do adversário), ou quando o jogo já avançou além dela.
+  const openingComplete = lineMatch.completedLines.some(
+    (line) => params.moves.length > line.moves.length || currentTurn === userSide,
+  );
+  const expectedMoves = currentNode && userToMove && !openingComplete ? currentNode.expectedMoves : [];
+  const inRepertoire = currentNode !== null && !deviation && !openingComplete;
+  const isExploring = (deviation !== null || offLine) && currentNode === null && !openingComplete;
 
   return {
     courseId: course.id,
@@ -183,10 +200,12 @@ export function trackRepertoire(params: {
     inRepertoire,
     expectedMoves,
     expected: expectedMoves[0] ?? null,
-    alternatives: currentNode && userToMove ? currentNode.alternatives : [],
+    alternatives: currentNode && userToMove && !openingComplete ? currentNode.alternatives : [],
     deviation,
     isExploring,
-    opponentLeftLine,
+    opponentLeftLine: opponentLeftLine && !openingComplete,
+    openingComplete,
+    openingLineName: lineMatch.currentLine?.name ?? null,
     lastNodeId,
   };
 }

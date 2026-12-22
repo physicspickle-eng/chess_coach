@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { PlayPage } from './PlayPage';
 import { SettingsProvider } from '../../hooks/useSettings';
 import type { SavedGame } from '../../types/chess';
@@ -37,9 +38,11 @@ beforeEach(() => {
 
 function renderPlay() {
   return render(
-    <SettingsProvider>
-      <PlayPage />
-    </SettingsProvider>,
+    <MemoryRouter>
+      <SettingsProvider>
+        <PlayPage />
+      </SettingsProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -55,6 +58,9 @@ describe('página do tabuleiro (integração)', () => {
     await screen.findByText('Vez das brancas');
 
     expect(document.querySelectorAll('[data-square]')).toHaveLength(64);
+    expect(screen.getByText('Linhas da abertura')).toBeInTheDocument();
+    expect(screen.getByText('5 situações')).toBeInTheDocument();
+    expect(screen.getByText('London clássico com ...d5 e ...e6')).toBeInTheDocument();
 
     clickSquare('e2');
     clickSquare('e4');
@@ -67,6 +73,22 @@ describe('página do tabuleiro (integração)', () => {
     clickSquare('e5');
     expect(screen.queryByRole('button', { name: 'Brancas: e5' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Brancas: e4' })).toBeInTheDocument();
+  });
+
+  it('não desloca a página quando uma jogada entra no histórico', async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderPlay();
+    await screen.findByText('Vez das brancas');
+
+    clickSquare('e2');
+    clickSquare('e4');
+    await screen.findByRole('button', { name: 'Brancas: e4' });
+    clickSquare('e7');
+    clickSquare('e5');
+    await screen.findByRole('button', { name: 'Pretas: e5' });
+
+    expect(scrollSpy).not.toHaveBeenCalled();
+    scrollSpy.mockRestore();
   });
 
   it('mantém o feedback da última jogada do utilizador depois da resposta do adversário', async () => {

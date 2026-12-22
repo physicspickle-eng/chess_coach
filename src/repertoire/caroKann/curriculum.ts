@@ -33,6 +33,13 @@ export const CARO_KANN_MODULES: LessonModule[] = [
     summary: 'Troca de bispos, desenvolvimento completo e roque. O plano de meio-jogo é atacar o centro com ...c5 ou ...e5.',
     status: 'available',
   },
+  {
+    id: 'caro-kann-m5',
+    number: 5,
+    title: 'Treino de meio-jogo após o Caro-Kann',
+    summary: 'Posições reais do Caro-Kann com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
 ];
 
 export const CARO_KANN_BASE_SEQUENCE = ['e4', 'c6', 'd4', 'd5', 'Nc3', 'dxe4', 'Nxe4', 'Bf5'] as const;

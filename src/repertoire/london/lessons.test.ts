@@ -4,11 +4,11 @@ import { LONDON_LESSONS } from './lessons';
 import { LONDON_MODULES } from './curriculum';
 
 describe('conteúdo das lições do London System', () => {
-  it('cobre os 8 módulos do currículo, pela mesma ordem e com os mesmos títulos', () => {
-    expect(LONDON_LESSONS).toHaveLength(8);
+  it('cobre os 9 módulos do currículo, pela mesma ordem e com os mesmos títulos', () => {
+    expect(LONDON_LESSONS).toHaveLength(9);
     expect(LONDON_LESSONS.map((lesson) => lesson.id)).toEqual(LONDON_MODULES.map((module) => module.id));
     expect(LONDON_LESSONS.map((lesson) => lesson.title)).toEqual(LONDON_MODULES.map((module) => module.title));
-    expect(LONDON_LESSONS.map((lesson) => lesson.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(LONDON_LESSONS.map((lesson) => lesson.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it('todas as posições têm FEN válido, vez das brancas e jogada esperada legal', () => {
