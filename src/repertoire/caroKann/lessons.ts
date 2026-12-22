@@ -3,8 +3,10 @@
  * O utilizador joga com as pretas. Cada FEN real e a jogada esperada são validados por testes com o chess.js.
  */
 import type { Lesson } from '../types';
+import { expandLessons } from '../lessonBuilder';
+import { CARO_KANN_EXPANSIONS } from './expansions';
 
-export const CARO_KANN_LESSONS: Lesson[] = [
+const CARO_KANN_BASE_LESSONS: Lesson[] = [
   {
     id: 'caro-kann-m1',
     number: 1,
@@ -17,6 +19,11 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       'Depois de 4.Nxe4, joga ...Bf5. O bispo sai antes de ...e6, para não ficar bloqueado pelo próprio peão.',
       'Regra prática: primeiro desenvolvem-se as peças do flanco da dama e o bispo de casas claras. O peão de e só avança quando o bispo já saiu.',
     ],
+    theoryBoard: {
+      stepId: 'ck-m1-s4',
+      caption: 'Caro-Kann: ...c6, ...d5 e ...Bf5 antes de ...e6.',
+      highlight: ['c6', 'd5', 'f5'],
+    },
     steps: [
       {
         id: 'ck-m1-s1',
@@ -86,6 +93,11 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       'A manobra ...Bh7 é típica: o bispo fica protegido pelo peão de h6 e continua a olhar para a ala da dama.',
       'Nunca deixes o bispo ser fechado por h5 e Ng5. A ordem ...Bg6, ...h6, ...Nd7, ...Bh7 resolve o problema.',
     ],
+    theoryBoard: {
+      stepId: 'ck-m2-s4',
+      caption: '...Bg6, ...h6, ...Nd7 e ...Bh7: o bispo fica protegido em h7.',
+      highlight: ['h7', 'h6'],
+    },
     steps: [
       {
         id: 'ck-m2-s1',
@@ -151,6 +163,11 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       'Depois de ...cxd4, o cavalo branco de f3 recaptura em d4. Responde com ...Nc6, que ataca d4 outra vez e desenvolve uma peça.',
       'Se as brancas trocarem em d5, ...exd5 mantém um peão sólido em d5 e abre a coluna e para a torre.',
     ],
+    theoryBoard: {
+      stepId: 'ck-m3-s3',
+      caption: 'Contra 3.e5, ...Bf5, ...e6 e ...c5 atacam a base do centro branco.',
+      highlight: ['c5', 'd4'],
+    },
     steps: [
       {
         id: 'ck-m3-s1',
@@ -216,6 +233,11 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       'Com 11.Bf4 e 12.O-O, as brancas desenvolvem as últimas peças. Desenvolve o cavalo de g8 para f6 e faz o roque com ...Be7 e ...O-O.',
       'No meio-jogo, o teu plano é simples: segura o centro com ...c6 e procura a quebra ...c5 ou ...e5. As trocas de peças aliviam a tua posição.',
     ],
+    theoryBoard: {
+      stepId: 'ck-m4-s4',
+      caption: 'Depois de ...Bxd3 e ...e6, ...Ngf6 e ...Be7 preparam o roque.',
+      highlight: ['e7', 'f6', 'd7'],
+    },
     steps: [
       {
         id: 'ck-m4-s1',
@@ -285,6 +307,11 @@ export const CARO_KANN_LESSONS: Lesson[] = [
       'Quando as brancas rocam longo, ...Be7 completa o desenvolvimento e prepara o roque curto com segurança.',
       'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
     ],
+    theoryBoard: {
+      stepId: 'ck-m5-s1',
+      caption: 'Depois de ...Bxd3 e Qxd3, ...e6 abre a diagonal do bispo de f8 e prepara o roque.',
+      highlight: ['e6', 'f8'],
+    },
     steps: [
       {
         id: 'ck-m5-s1',
@@ -335,3 +362,5 @@ export const CARO_KANN_LESSONS: Lesson[] = [
     ],
   },
 ];
+
+export const CARO_KANN_LESSONS: Lesson[] = expandLessons(CARO_KANN_BASE_LESSONS, CARO_KANN_EXPANSIONS);

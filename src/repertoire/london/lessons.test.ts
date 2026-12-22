@@ -14,8 +14,10 @@ describe('conteúdo das lições do London System', () => {
   it('todas as posições têm FEN válido, vez das brancas e jogada esperada legal', () => {
     const stepIds = new Set<string>();
     for (const lesson of LONDON_LESSONS) {
-      expect(lesson.theory.length).toBeGreaterThan(0);
-      expect(lesson.steps.length).toBeGreaterThanOrEqual(3);
+      expect(lesson.theory.length).toBeGreaterThanOrEqual(5);
+      expect(lesson.steps.length).toBeGreaterThanOrEqual(8);
+      expect(lesson.keyPoints?.length ?? 0).toBeGreaterThanOrEqual(4);
+      expect(lesson.commonMistakes?.length ?? 0).toBeGreaterThanOrEqual(3);
       for (const step of lesson.steps) {
         expect(stepIds.has(step.id)).toBe(false);
         stepIds.add(step.id);
@@ -33,7 +35,7 @@ describe('conteúdo das lições do London System', () => {
 
   it('todos os testes de compreensão têm perguntas válidas e uma única resposta certa', () => {
     for (const lesson of LONDON_LESSONS) {
-      expect(lesson.quiz.length).toBeGreaterThanOrEqual(2);
+      expect(lesson.quiz.length).toBeGreaterThanOrEqual(3);
       for (const question of lesson.quiz) {
         expect(question.options.length).toBeGreaterThanOrEqual(2);
         expect(new Set(question.options).size).toBe(question.options.length);

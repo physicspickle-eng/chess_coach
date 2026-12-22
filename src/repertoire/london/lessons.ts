@@ -4,11 +4,13 @@
  */
 
 import type { Lesson, LessonStep, QuizQuestion } from '../types';
+import { expandLessons } from '../lessonBuilder';
+import { LONDON_EXPANSIONS } from './expansions';
 
 export type { LessonStep, QuizQuestion };
 export type LondonLesson = Lesson;
 
-export const LONDON_LESSONS: LondonLesson[] = [
+const LONDON_BASE_LESSONS: LondonLesson[] = [
   {
     id: 'london-m1',
     number: 1,
@@ -21,6 +23,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'A ordem importa. Joga Bf4 antes de e3: se jogares e3 primeiro, o bispo de f1 fica bloqueado e o bispo de c1 não sai com facilidade.',
       'O plano é simples: desenvolver todas as peças, controlar o centro com peões e peças, e só depois procurar a quebra central com e4 ou Ne5.',
     ],
+    theoryBoard: {
+      stepId: 'm1-s5',
+      caption: 'Estrutura London com peões em d4, c3 e e3, bispo em f4 e cavalo em f3.',
+      highlight: ['d4', 'c3', 'e3', 'f4'],
+    },
     steps: [
       {
         id: 'm1-s1',
@@ -93,6 +100,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'Depois do roque das pretas, o plano é colocar o bispo de f1 em d3, reforçar o centro com c3 e desenvolver o cavalo da dama para d2.',
       'Com todas as peças desenvolvidas, o meio-jogo gira à volta de Ne5, Qf3 e a quebra central e4.',
     ],
+    theoryBoard: {
+      stepId: 'm2-s2',
+      caption: 'Bd3: o bispo de f1 desenvolve-se e aponta para h7.',
+      highlight: ['d3', 'h7'],
+    },
     steps: [
       {
         id: 'm2-s1',
@@ -145,6 +157,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'Com o peão de novo em d4, o cavalo de f3 e o peão de c3 seguram a estrutura. O bispo de f4 continua bem colocado.',
       'Mesmo com o peão de e já em d4, mantém o plano normal: desenvolvimento completo, roque e depois Ne5 ou e5.',
     ],
+    theoryBoard: {
+      stepId: 'm3-s2',
+      caption: 'Depois de ...cxd4, exd4 devolve o peão ao centro.',
+      highlight: ['d4'],
+    },
     steps: [
       {
         id: 'm3-s1',
@@ -209,6 +226,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'O bispo de f4 não deve ser trocado sem necessidade. Mantém as peças e prepara o roque.',
       'O plano típico é segurar o centro e jogar e4 ou c4 mais tarde, quando as peças estiverem desenvolvidas. O bispo de g7 fica passivo se o centro fechar.',
     ],
+    theoryBoard: {
+      stepId: 'm4-s3',
+      caption: 'Contra ...g6: e3, Nf3 e Bd3 seguram o centro; o bispo de g7 mira d4.',
+      highlight: ['d3', 'g7'],
+    },
     steps: [
       {
         id: 'm4-s1',
@@ -273,6 +295,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'O plano é simples: e3, Nf3 e Bd3. O teu bispo de d3 fica na diagonal d3-h7 e obriga as pretas a decidir se trocam.',
       'Se as pretas trocarem os bispos em d3, o teu peão de c2 recaptura com cxd3 e ficas com coluna aberta para o meio-jogo. As peças continuam ativas.',
     ],
+    theoryBoard: {
+      stepId: 'm5-s3',
+      caption: 'Bd3 desafia o bispo preto de f5 na mesma diagonal.',
+      highlight: ['d3', 'f5'],
+    },
     steps: [
       {
         id: 'm5-s1',
@@ -329,6 +356,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'A dama vai para f3, na diagonal f3-h5, e prepara a quebra e4. Esse avanço de peão abre o centro quando as tuas peças estão prontas.',
       'Se as pretas fecharem o centro com ...dxe4, recaptura com o peão de d ou usa o cavalo para melhorar a posição. Mantém as peças ativas e evita trocas que aliviem as pretas.',
     ],
+    theoryBoard: {
+      stepId: 'm6-s2',
+      caption: 'Ne5 e Qf3: o cavalo domina e5 e a dama prepara a quebra e4.',
+      highlight: ['e5', 'f3', 'e3'],
+    },
     steps: [
       {
         id: 'm6-s1',
@@ -385,6 +417,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'Erro frequente: ignorar ...Qb6. A dama preta ataca b2 e d4. Com o cavalo em d2, a torre pode ir para b1 e defender b2 sem perder tempo.',
       'Regra prática: quando uma peça é atacada, responde. E quando uma peça preta entra em b6 ou h5, pergunta sempre que casas passam a estar atacadas.',
     ],
+    theoryBoard: {
+      stepId: 'm7-s1',
+      caption: 'Quando ...Bd6 ataca o bispo de f4, Bg3 recua-o e mantém-no ativo.',
+      highlight: ['g3', 'd6'],
+    },
     steps: [
       {
         id: 'm7-s1',
@@ -442,6 +479,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'Repara como cada jogada do London tem um objetivo: Bg3 responde ao ataque, c3 segura o centro, O-O põe o rei em segurança e Ne5 ocupa o centro.',
       'No fim, a posição está equilibrada. O valor do London está na facilidade com que jogas: sabes sempre onde pôr as peças.',
     ],
+    theoryBoard: {
+      stepId: 'm8-s4',
+      caption: 'Desenvolvimento completo com O-O e Ne5 antes de passar ao meio-jogo.',
+      highlight: ['e5', 'g1'],
+    },
     steps: [
       {
         id: 'm8-s1',
@@ -511,6 +553,11 @@ export const LONDON_LESSONS: LondonLesson[] = [
       'Quando as pretas juntam ...Bd6 e ...Bf5, a troca de bispos em d6 simplifica a posição e mantém uma estrutura sólida para o meio-jogo.',
       'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
     ],
+    theoryBoard: {
+      stepId: 'm9-s1',
+      caption: 'Estrutura London montada: e4 é a quebra central do meio-jogo.',
+      highlight: ['e4', 'd4'],
+    },
     steps: [
       {
         id: 'm9-s1',
@@ -553,3 +600,5 @@ export const LONDON_LESSONS: LondonLesson[] = [
     ],
   },
 ];
+
+export const LONDON_LESSONS: LondonLesson[] = expandLessons(LONDON_BASE_LESSONS, LONDON_EXPANSIONS);

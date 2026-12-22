@@ -3,8 +3,10 @@
  * O utilizador joga com as pretas. Cada FEN real e a jogada esperada são validados por testes com o chess.js.
  */
 import type { Lesson } from '../types';
+import { expandLessons } from '../lessonBuilder';
+import { SLAV_EXPANSIONS } from './expansions';
 
-export const SLAV_LESSONS: Lesson[] = [
+const SLAV_BASE_LESSONS: Lesson[] = [
   {
     id: 'slav-m1',
     number: 1,
@@ -17,6 +19,11 @@ export const SLAV_LESSONS: Lesson[] = [
       'Com ...dxc4, as pretas obrigam as brancas a gastar tempo a recuperar o peão. Esse tempo serve para desenvolver as peças.',
       'O plano é simples: segurar d5 com ...c6 e peões, desenvolver os cavalos e o bispo de casas claras, e rocar.',
     ],
+    theoryBoard: {
+      stepId: 'sl-m1-s4',
+      caption: '...d5, ...c6, ...Nf6 e ...dxc4: as pretas ganham tempo para desenvolver.',
+      highlight: ['d5', 'c6', 'c4'],
+    },
     steps: [
       {
         id: 'sl-m1-s1',
@@ -86,6 +93,11 @@ export const SLAV_LESSONS: Lesson[] = [
       'As brancas jogam 7.Bxc4 e 8.O-O. Responde com ...Nbd7: o cavalo de b8 desenvolve-se e apoia c5 e e5.',
       'Nesta estrutura, o bispo de b4 fica ativo fora da cadeia de peões e pressiona o cavalo de c3.',
     ],
+    theoryBoard: {
+      stepId: 'sl-m2-s3',
+      caption: '...Bf5 antes de ...e6 e ...Bb4+: desenvolvimento com xeque e pressão em c3.',
+      highlight: ['b4', 'c3'],
+    },
     steps: [
       {
         id: 'sl-m2-s1',
@@ -155,6 +167,11 @@ export const SLAV_LESSONS: Lesson[] = [
       'O plano principal é a quebra ...e5. Quando as brancas têm um peão em e3 e o centro fecha, ...e5 ataca d4 e dá espaço ao bispo de f8.',
       'A estrutura simétrica é sólida mas passiva. Para criar contra-jogo, é preciso ativar as peças e procurar ...e5 ou ...c5 no momento certo.',
     ],
+    theoryBoard: {
+      stepId: 'sl-m3-s1',
+      caption: 'Slav de troca: ...cxd5 deixa uma estrutura simétrica com peões em d5 e d4.',
+      highlight: ['d5', 'd4'],
+    },
     steps: [
       {
         id: 'sl-m3-s1',
@@ -220,6 +237,11 @@ export const SLAV_LESSONS: Lesson[] = [
       'Depois de 12.dxe5, o cavalo de f6 captura em e5 com confiança. O cavalo fica centralizado e as pretas não têm debilidades.',
       'A ideia geral da Slav é esta: desenvolvimento sólido, roque e só depois a quebra central. Evita criar pontos fracos antes de as peças estarem ativas.',
     ],
+    theoryBoard: {
+      stepId: 'sl-m4-s3',
+      caption: 'Na linha principal, ...e5 é a quebra central contra o centro branco.',
+      highlight: ['e5', 'd4'],
+    },
     steps: [
       {
         id: 'sl-m4-s1',
@@ -285,6 +307,11 @@ export const SLAV_LESSONS: Lesson[] = [
       'Na linha com ...Na6 e ...Bg4, ...Bxf3 troca o bispo pelo cavalo de f3 e obriga as brancas a recapturar, mantendo a posição ativa.',
       'As jogadas deste módulo foram confirmadas na avaliação da nuvem da Lichess (Stockfish) a partir das posições reais da linha.',
     ],
+    theoryBoard: {
+      stepId: 'sl-m5-s1',
+      caption: '...Bb4 crava o cavalo de c3 ao rei branco de e1.',
+      highlight: ['b4', 'c3', 'e1'],
+    },
     steps: [
       {
         id: 'sl-m5-s1',
@@ -335,3 +362,5 @@ export const SLAV_LESSONS: Lesson[] = [
     ],
   },
 ];
+
+export const SLAV_LESSONS: Lesson[] = expandLessons(SLAV_BASE_LESSONS, SLAV_EXPANSIONS);

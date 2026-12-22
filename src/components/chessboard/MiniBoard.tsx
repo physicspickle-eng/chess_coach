@@ -22,17 +22,21 @@ type MiniBoardProps = {
   className?: string;
   /** Casas a destacar (ex.: casa de destino da ideia principal). */
   highlight?: string[];
+  /** Nome acessível. Sem nome, o tabuleiro fica decorativo. */
+  ariaLabel?: string;
 };
 
 /** Tabuleiro decorativo pequeno para pré-visualizar uma abertura. */
-export function MiniBoard({ fen, className = '', highlight = [] }: MiniBoardProps) {
+export function MiniBoard({ fen, className = '', highlight = [], ariaLabel }: MiniBoardProps) {
   const pieces = useMemo(() => parseFenPieces(fen), [fen]);
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
   return (
     <div
       className={`grid aspect-square w-full grid-cols-8 overflow-hidden rounded-xl border border-line ${className}`}
-      aria-hidden="true"
+      role={ariaLabel ? 'img' : undefined}
+      aria-label={ariaLabel}
+      aria-hidden={ariaLabel ? undefined : 'true'}
     >
       {Array.from({ length: 64 }, (_, index) => {
         const row = Math.floor(index / 8);

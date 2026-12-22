@@ -18,8 +18,10 @@ describe('cursos do repertório (London, Caro-Kann e Slav)', () => {
     const stepIds = new Set<string>();
     for (const lesson of allLessons()) {
       expect(lesson.side === 'w' || lesson.side === 'b').toBe(true);
-      expect(lesson.theory.length).toBeGreaterThan(0);
-      expect(lesson.steps.length).toBeGreaterThanOrEqual(3);
+      expect(lesson.theory.length).toBeGreaterThanOrEqual(5);
+      expect(lesson.steps.length).toBeGreaterThanOrEqual(8);
+      expect(lesson.keyPoints?.length ?? 0).toBeGreaterThanOrEqual(4);
+      expect(lesson.commonMistakes?.length ?? 0).toBeGreaterThanOrEqual(3);
       for (const step of lesson.steps) {
         expect(stepIds.has(step.id)).toBe(false);
         stepIds.add(step.id);
@@ -35,9 +37,25 @@ describe('cursos do repertório (London, Caro-Kann e Slav)', () => {
     }
   });
 
+  it('cada módulo tem um tabuleiro ilustrativo com passo real, legenda e casas válidas', () => {
+    for (const lesson of allLessons()) {
+      expect(lesson.theoryBoard).toBeDefined();
+      const board = lesson.theoryBoard!;
+      const step = lesson.steps.find((item) => item.id === board.stepId);
+      expect(step).toBeDefined();
+      expect(board.caption.trim().length).toBeGreaterThan(0);
+      for (const square of board.highlight ?? []) {
+        expect(square).toMatch(/^[a-h][1-8]$/);
+      }
+      const chess = new Chess(step!.fen);
+      chess.move(step!.expected);
+      expect(validateFen(chess.fen()).ok).toBe(true);
+    }
+  });
+
   it('todos os testes de compreensão têm perguntas válidas e uma única resposta certa', () => {
     for (const lesson of allLessons()) {
-      expect(lesson.quiz.length).toBeGreaterThanOrEqual(2);
+      expect(lesson.quiz.length).toBeGreaterThanOrEqual(3);
       for (const question of lesson.quiz) {
         expect(question.options.length).toBeGreaterThanOrEqual(2);
         expect(new Set(question.options).size).toBe(question.options.length);

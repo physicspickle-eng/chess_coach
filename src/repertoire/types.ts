@@ -32,6 +32,15 @@ export type QuizQuestion = {
   explanation: string;
 };
 
+export type LessonTheoryBoard = {
+  /** Passo cuja posição ilustra a teoria (mostrada depois da jogada esperada). */
+  stepId: string;
+  /** Legenda curta do que o tabuleiro mostra. */
+  caption: string;
+  /** Casas a destacar no tabuleiro. */
+  highlight?: string[];
+};
+
 export type Lesson = {
   id: string;
   number: number;
@@ -41,6 +50,12 @@ export type Lesson = {
   side: PlayerColor;
   /** Parágrafos de teoria do módulo. */
   theory: string[];
+  /** Ideias-chave para fixar antes de jogar. */
+  keyPoints?: string[];
+  /** Erros comuns a evitar neste módulo. */
+  commonMistakes?: string[];
+  /** Tabuleiro ilustrativo da teoria do módulo. */
+  theoryBoard?: LessonTheoryBoard;
   steps: LessonStep[];
   quiz: QuizQuestion[];
 };

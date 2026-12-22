@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import { ArrowLeft, ArrowRight, Check, Eye, Lightbulb, Pause, Play as PlayIcon, RotateCcw, X } from 'lucide-react';
 import { ChessBoardView } from '../chessboard/ChessBoardView';
+import { MiniBoard } from '../chessboard/MiniBoard';
 import { PhaseBadge } from '../common/PhaseBadge';
 import { CoachBubble, TeachingMessageView } from '../coach/TeachingMessageView';
 import { legalTargetSquares } from '../../chess/rules/chessGame';
@@ -479,6 +480,22 @@ export function LessonPlayer({
   );
   const quizPassed = submitted && quizScore === lesson.quiz.length;
 
+  /** Tabuleiro ilustrativo da teoria: posição real do módulo depois da jogada do passo indicado. */
+  const theoryBoard = useMemo(() => {
+    if (!lesson.theoryBoard) return null;
+    const boardStep = lesson.steps.find((item) => item.id === lesson.theoryBoard!.stepId);
+    if (!boardStep) return null;
+    let boardFen = boardStep.fen;
+    try {
+      const chess = new Chess(boardStep.fen);
+      chess.move(boardStep.expected);
+      boardFen = chess.fen();
+    } catch {
+      // Mantém a posição inicial do passo se a jogada não for legal.
+    }
+    return { ...lesson.theoryBoard, fen: boardFen };
+  }, [lesson]);
+
   const finish = async () => {
     setSaving(true);
     setSaveError(null);
@@ -581,13 +598,70 @@ export function LessonPlayer({
           <h3 id="theory-title" className="mt-1.5 text-base font-semibold text-ink">
             Antes de jogar, entende o plano
           </h3>
-          <div className="mt-4 max-w-3xl space-y-4">
-            {lesson.theory.map((paragraph) => (
-              <p key={paragraph} className="font-serif text-[15px] leading-relaxed text-ink-muted sm:text-base">
-                {paragraph}
-              </p>
-            ))}
+          <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
+            <div className="max-w-3xl space-y-4">
+              {lesson.theory.map((paragraph) => (
+                <p key={paragraph} className="font-serif text-[15px] leading-relaxed text-ink-muted sm:text-base">
+                  {paragraph}
+                </p>
+              ))}
+            </div>
+            {theoryBoard && (
+              <figure className="mx-auto w-full max-w-[240px] rounded-xl border border-line bg-surface-2 p-3 lg:mx-0">
+                <MiniBoard
+                  fen={theoryBoard.fen}
+                  highlight={theoryBoard.highlight}
+                  ariaLabel={`Tabuleiro ilustrativo: ${theoryBoard.caption}`}
+                />
+                <figcaption className="mt-2 text-center text-xs leading-relaxed text-ink-muted">
+                  {theoryBoard.caption}
+                </figcaption>
+              </figure>
+            )}
           </div>
+
+          {(lesson.keyPoints?.length || lesson.commonMistakes?.length) && (
+            <div className="mt-6 grid gap-4 border-t border-line pt-5 md:grid-cols-2">
+              {lesson.keyPoints && lesson.keyPoints.length > 0 && (
+                <section aria-labelledby="key-points-title" className="rounded-xl border border-sage/20 bg-sage/5 p-4">
+                  <h4 id="key-points-title" className="flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-sage uppercase">
+                    <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                    Pontos-chave
+                  </h4>
+                  <ul className="mt-2.5 space-y-1.5">
+                    {lesson.keyPoints.map((point) => (
+                      <li key={point} className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sage" aria-hidden="true" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {lesson.commonMistakes && lesson.commonMistakes.length > 0 && (
+                <section
+                  aria-labelledby="common-mistakes-title"
+                  className="rounded-xl border border-warn/20 bg-warn-soft/50 p-4"
+                >
+                  <h4
+                    id="common-mistakes-title"
+                    className="flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-warn uppercase"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Erros comuns
+                  </h4>
+                  <ul className="mt-2.5 space-y-1.5">
+                    {lesson.commonMistakes.map((mistake) => (
+                      <li key={mistake} className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
+                        <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+                        <span>{mistake}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
           <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-5">
             <button type="button" className="btn-primary" onClick={() => restartSteps()} disabled={lesson.steps.length === 0}>
               Começar as posições
