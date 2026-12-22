@@ -1,7 +1,7 @@
 import type { LessonModule } from '../types';
 
 /**
- * Currículo do Caro-Kann (4 módulos).
+ * Currículo completo do Caro-Kann (9 módulos).
  * O utilizador joga com as pretas contra 1.e4.
  */
 export const CARO_KANN_MODULES: LessonModule[] = [
@@ -38,6 +38,34 @@ export const CARO_KANN_MODULES: LessonModule[] = [
     number: 5,
     title: 'Treino de meio-jogo após o Caro-Kann',
     summary: 'Posições reais do Caro-Kann com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
+  {
+    id: 'caro-kann-m6',
+    number: 6,
+    title: 'Caro-Kann: variante Karpov (...Nd7)',
+    summary: 'O cavalo vai para d7, o bispo de f8 sai para d6 e as pretas trocam em e4 para chegar a um meio-jogo sólido.',
+    status: 'available',
+  },
+  {
+    id: 'caro-kann-m7',
+    number: 7,
+    title: 'Caro-Kann: variante da troca e Panov-Botvinnik',
+    summary: 'Depois de ...cxd5, o plano é desenvolver com ...Nf6, ...e6, ...Bb4 e ...Nc6, pressionando o centro branco.',
+    status: 'available',
+  },
+  {
+    id: 'caro-kann-m8',
+    number: 8,
+    title: 'Caro-Kann: variante Fantasia (3.f3)',
+    summary: 'Contra 3.f3, as pretas jogam ...dxe4, ...e5 e ...exd4, aproveitando o centro branco adiantado e desenvolvendo com ...Nd7 e ...Ngf6.',
+    status: 'available',
+  },
+  {
+    id: 'caro-kann-m9',
+    number: 9,
+    title: 'Caro-Kann: variante dos dois cavalos (2.Nc3 e 3.Nf3)',
+    summary: 'Com ...d5, ...dxe4 e ...Bf5, as pretas respondem ao desenvolvimento rápido dos dois cavalos e procuram ...Bg4, ...e6 e ...Nd7.',
     status: 'available',
   },
 ];

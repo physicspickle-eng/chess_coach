@@ -107,9 +107,9 @@ describe('TEST 1 — segue a linha London System', () => {
 
 describe('TEST 2 — sai da linha London System', () => {
   it('avisa do desvio, mostra a jogada esperada e oferece voltar ou explorar', () => {
-    // 1.d4 d5 2.Bf4 — jogada fora do repertório: 2.Nc3
+    // 1.d4 d5 2.Bf4 — jogada fora do repertório: 2.e4
     const beforeFen = 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2';
-    const played = play(beforeFen, 'Nc3');
+    const played = play(beforeFen, 'e4');
     const message = teachUserMove(
       userInput({
         fenBefore: beforeFen,
@@ -125,7 +125,7 @@ describe('TEST 2 — sai da linha London System', () => {
     expect(message!.repertoireStatus).toBe('unexplored');
     expect(message!.deviation?.detected).toBe(true);
     expect(message!.deviation?.message).toContain('London System');
-    expect(message!.deviation?.cause).toContain('Nc3');
+    expect(message!.deviation?.cause).toContain('e4');
     expect(message!.deviation?.expectedSan).toBe('Bf4');
     expect(message!.deviation?.preferred).toContain('Bispo');
     expect(message!.deviation?.canReturn).toBe(true);
@@ -144,7 +144,7 @@ describe('TEST 3 — voltar ao repertório', () => {
   it('a jogada recomendada é legal e leva exatamente ao nó seguinte da árvore', () => {
     const tree = getOpeningTree('london');
     const beforeFen = 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2';
-    const played = play(beforeFen, 'Nc3');
+    const played = play(beforeFen, 'e4');
     const message = teachUserMove(
       userInput({
         fenBefore: beforeFen,
@@ -349,18 +349,18 @@ describe('TEST 8 — lição contínua', () => {
 describe('TEST 9 — explorar uma alternativa fora da linha', () => {
   it('continua a analisar a posição do utilizador e mantém o aviso de exploração', () => {
     const beforeFen = 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2';
-    const deviated = play(beforeFen, 'Nc3');
-    // Histórico completo: 1.d4 d5 2.Nc3
-    const { moves, endFen } = history([START], ['d4', 'd5', 'Nc3']);
+    const deviated = play(beforeFen, 'e4');
+    // Histórico completo: 1.d4 d5 2.e4
+    const { moves, endFen } = history([START], ['d4', 'd5', 'e4']);
     const recognition = trackRepertoire({ courseId: 'london', startFen: START, moves });
     expect(recognition.isExploring).toBe(true);
-    expect(recognition.deviation?.san).toBe('Nc3');
+    expect(recognition.deviation?.san).toBe('e4');
     expect(recognition.deviation?.expectedSan).toBe('Bf4');
     expect(recognition.inRepertoire).toBe(false);
 
     // Jogada seguinte do utilizador, já fora da linha: continua a ser analisada.
     const opponentReply = play(endFen, 'Nf6');
-    const userNext = play(opponentReply.fen, 'e3');
+    const userNext = play(opponentReply.fen, 'Nc3');
     const recognitionAfter = trackRepertoire({
       courseId: 'london',
       startFen: START,
@@ -387,7 +387,7 @@ describe('TEST 9 — explorar uma alternativa fora da linha', () => {
     expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
     expect(message!.lines.quick).toContain('Fora da linha estudada');
     // A posição original escolhida pelo utilizador não foi alterada.
-    expect(deviated.san).toBe('Nc3');
+    expect(deviated.san).toBe('e4');
   });
 });
 
@@ -473,7 +473,7 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
     expect(message!.explorationNote).toContain('Continuas fora da linha estudada');
     expect(message!.qualityLabel).not.toBe('Alternativa do repertório');
 
-    // Com motor: fora do repertório não mostra rótulo positivo nem recomenda a jogada já feita.
+    // Com motor: fora do repertório avalia a qualidade e explica o motivo, sem recomendar a jogada já feita.
     const withEngine = teachUserMove(
       userInput({
         fenBefore: endFen,
@@ -489,8 +489,12 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
         after: analysis({ score: { type: 'cp', value: -15 } }),
       }),
     );
-    expect(withEngine!.quality).toBeNull();
+    expect(withEngine!.quality).toBe('excellent');
+    expect(withEngine!.qualityLabel).toBe('Excelente');
+    expect(withEngine!.lines.quick).toContain('classifica a jogada como excelente');
     expect(withEngine!.lines.quick).not.toContain(`procura ${userMove.san}`);
+    expect(withEngine!.sections.why).toContain('Stockfish avalia a tua jogada como excelente');
+    expect(withEngine!.sections.why).toContain('Resultado no Stockfish');
   });
 });
 
@@ -562,7 +566,7 @@ describe('memória de aprendizagem', () => {
     memory = recordDeviation(memory, { key: positionKey(beforeFen), expectedSan: 'Bf4', at: 103 });
     memory = recordDeviation(memory, { key: positionKey(beforeFen), expectedSan: 'Bf4', at: 104 });
 
-    const played = play(beforeFen, 'Nc3');
+    const played = play(beforeFen, 'e4');
     const message = teachUserMove(
       userInput({
         fenBefore: beforeFen,

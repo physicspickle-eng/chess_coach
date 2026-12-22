@@ -6,6 +6,7 @@ import { SettingsProvider } from '../../hooks/useSettings';
 import { destroyDb } from '../../storage/db';
 import { saveGame } from '../../storage/gamesRepository';
 import type { SavedGame } from '../../types/chess';
+import { allLessons } from '../../repertoire/courses';
 
 function renderDashboard() {
   return render(
@@ -55,7 +56,7 @@ describe('Dashboard', () => {
 
     expect(await screen.findByText('Sem atividade ainda')).toBeInTheDocument();
     expect(screen.getByText('Ainda sem partidas guardadas')).toBeInTheDocument();
-    expect(screen.getByText('0 de 19')).toBeInTheDocument();
+    expect(screen.getByText(`0 de ${allLessons().length}`)).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.getByText('Ainda não há nenhuma partida em curso. Abre o tabuleiro para começares a jogar.')).toBeInTheDocument();
 

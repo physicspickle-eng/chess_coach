@@ -21,7 +21,7 @@ function renderLesson(lesson = LONDON_LESSONS[0]) {
     <LessonPlayer
       courseId="london"
       lesson={lesson}
-      totalModules={8}
+      totalModules={12}
       completed={false}
       hasNext
       nextLessonTitle="Módulo 2"
@@ -80,7 +80,7 @@ describe('LessonPlayer — alternativa do repertório', () => {
     expect(screen.queryByText(/alternativa conhecida/i)).not.toBeInTheDocument();
 
     // Não avança sozinha nem bloqueia o utilizador.
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Explorar esta alternativa/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Voltar ao repertório/ })).toBeInTheDocument();
     expect(screen.queryByText(/Posição resolvida/)).not.toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('LessonPlayer — alternativa do repertório', () => {
     fireEvent.click(screen.getByRole('button', { name: /Voltar ao repertório/ }));
     expect(await screen.findByText('Voltámos à posição estudada.')).toBeInTheDocument();
     expect(screen.getByText(/Jogada recomendada do repertório/)).toHaveTextContent('d4');
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(screen.queryByText('Alternativa do repertório')).not.toBeInTheDocument();
 
     // A jogada recomendada resolve a posição.
@@ -100,21 +100,24 @@ describe('LessonPlayer — alternativa do repertório', () => {
 });
 
 describe('LessonPlayer — desvio', () => {
-  it('classifica a3 como fora do repertório, sem rótulo positivo nem sugestão enganadora', async () => {
+  it('avalia a3 com o Stockfish mesmo fora do repertório e explica o motivo', async () => {
     await openPositions();
 
     playMove('a2', 'a3');
 
     expect(await screen.findByText('A tua jogada: a3')).toBeInTheDocument();
     expect(screen.getByText('Fora do repertório')).toBeInTheDocument();
-    expect(screen.getByText('A tua jogada fica fora da linha estudada do London System.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/A tua jogada fica fora da linha estudada do London System\. O Stockfish classifica-a como/),
+    ).toBeInTheDocument();
     const deviationBubble = screen.getByText(/Saíste da linha London System/).closest('[role="status"]');
     expect(deviationBubble).toBeInTheDocument();
     expect(deviationBubble).toHaveTextContent(/Jogada do repertório:\s*d4/);
     expect(screen.queryByText(/não pertence à linha estudada/)).not.toBeInTheDocument();
 
-    // Sem qualidade positiva nem alternativa do repertório.
-    expect(screen.queryByText('Boa jogada')).not.toBeInTheDocument();
+    // O treinador classifica a jogada com o Stockfish e explica a perda de avaliação.
+    expect(screen.getByText('Imprecisão')).toBeInTheDocument();
+    expect(screen.getByText(/O Stockfish classifica-a como imprecisão/)).toBeInTheDocument();
     expect(screen.queryByText('Alternativa do repertório')).not.toBeInTheDocument();
     expect(screen.queryByText(/Sugestão do Stockfish/)).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Nível de explicação' })).not.toBeInTheDocument();
@@ -122,7 +125,7 @@ describe('LessonPlayer — desvio', () => {
     // Ações disponíveis para voltar ou explorar.
     expect(screen.getByRole('button', { name: /Voltar ao repertório/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Explorar esta alternativa/ })).toBeInTheDocument();
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
   });
 });
 
@@ -136,7 +139,7 @@ describe('LessonPlayer — exploração', () => {
 
     // Entra em exploração e mantém a posição atual.
     expect(await screen.findByText(/Modo exploração: podes jogar os dois lados no tabuleiro/)).toBeInTheDocument();
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(
       screen.getByText(/Nf3 é uma alternativa do repertório London System\. Podes jogar os dois lados/),
     ).toBeInTheDocument();
@@ -146,11 +149,11 @@ describe('LessonPlayer — exploração', () => {
     // Joga o lado das pretas sem sair da exploração nem avançar.
     playMove('e7', 'e5');
     expect(screen.getByText(/Modo exploração: podes jogar os dois lados no tabuleiro/)).toBeInTheDocument();
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Seguir para a próxima posição/ }));
-    expect(await screen.findByText('Posição 2 de 8')).toBeInTheDocument();
-    expect(screen.getByText('Posição 2 de 8')).toBeInTheDocument();
+    expect(await screen.findByText(`Posição 2 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
+    expect(screen.getByText(`Posição 2 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(screen.queryByText(/Modo exploração/)).not.toBeInTheDocument();
   });
 
@@ -162,18 +165,18 @@ describe('LessonPlayer — exploração', () => {
     fireEvent.click(screen.getByRole('button', { name: /Explorar esta alternativa/ }));
 
     expect(await screen.findByText(/Modo exploração: podes jogar os dois lados no tabuleiro/)).toBeInTheDocument();
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(screen.getByText('Fora do repertório')).toBeInTheDocument();
 
     // Explora livremente com as pretas.
     playMove('e7', 'e5');
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
 
     // Volta à posição estudada e permite resolver com a jogada recomendada.
     fireEvent.click(screen.getByRole('button', { name: /Voltar ao repertório/ }));
     expect(await screen.findByText('Voltámos à posição estudada.')).toBeInTheDocument();
     expect(screen.getByText(/Jogada recomendada do repertório/)).toHaveTextContent('d4');
-    expect(screen.getByText('Posição 1 de 8')).toBeInTheDocument();
+    expect(screen.getByText(`Posição 1 de ${LONDON_LESSONS[0].steps.length}`)).toBeInTheDocument();
     expect(screen.queryByText('Fora do repertório')).not.toBeInTheDocument();
     expect(screen.queryByText(/Modo exploração/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ver pista/ })).toBeInTheDocument();

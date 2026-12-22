@@ -19,7 +19,7 @@ const APP_STATUS = [
   { name: 'Tabuleiro interativo', detail: 'Arrastar e largar, clique, destaques, navegação e FEN/PGN.', status: 'Ativo', tone: 'positive' as const },
   { name: 'Motor Stockfish (WASM + Web Worker)', detail: 'Análise de posições FEN e adversário configurável no tabuleiro.', status: 'Ativo', tone: 'positive' as const },
   { name: 'Teaching Engine (explicações)', detail: 'Explicações por jogada no tabuleiro, adaptadas ao nível do perfil, e setas de treino.', status: 'Ativo', tone: 'positive' as const },
-  { name: 'Lições interativas (London, Caro-Kann e Slav)', detail: 'London com 8 módulos e Caro-Kann e Slav com 4 módulos cada: teoria, posições interativas, prática e teste de compreensão, com progresso local.', status: 'Ativo', tone: 'positive' as const },
+  { name: 'Lições interativas (London, Caro-Kann e Slav)', detail: 'London com 12 módulos e Caro-Kann e Slav com 9 módulos cada: teoria, variantes principais, posições interativas, prática e teste de compreensão, com progresso local.', status: 'Ativo', tone: 'positive' as const },
   { name: 'Revisão de partidas (Stockfish)', detail: 'Análise movimento a movimento com classificação de erros, precisão e explicações, guardada neste dispositivo.', status: 'Ativo', tone: 'positive' as const },
   { name: 'Exercícios táticos', detail: `${TACTIC_EXERCISES.length} posições com pistas progressivas, explicação e revisão espaçada, com progresso local.`, status: 'Ativo', tone: 'positive' as const },
   {

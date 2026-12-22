@@ -15,7 +15,9 @@ export function OpeningLinesPanel({ courseId, moves, openingComplete = false }: 
   const course = findCourse(courseId);
   const lines = COURSE_LINES[courseId] ?? [];
   const match = matchOpeningLines(courseId, moves);
-  const middleLesson = course.lessons[course.lessons.length - 1];
+  const middleLesson =
+    course.lessons.find((lesson) => lesson.title.startsWith('Treino de meio-jogo')) ??
+    course.lessons[course.lessons.length - 1];
 
   return (
     <section className="card card-pad" aria-labelledby="opening-lines-title">

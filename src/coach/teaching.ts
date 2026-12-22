@@ -393,11 +393,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   const wasExploring = !openingComplete && (input.recognition?.isExploring ?? false);
   const isDeviation = !openingComplete && nodeBefore !== null && !mainline && !alternative;
   const exploring = !openingComplete && (wasExploring || isDeviation);
-  let quality = resolveQuality({ verified, engineQuality, status });
-  // Fora do repertório, não mostrar rótulos positivos do motor ("Boa jogada") ao lado
-  // de "Fora do repertório"; a avaliação continua na explicação detalhada.
-  if (exploring && (quality === 'excellent' || quality === 'good' || quality === 'interesting')) quality = null;
+  const quality = resolveQuality({ verified, engineQuality, status });
   const qualityLabel = quality ? TEACHING_QUALITY_LABELS[quality] : null;
+  const qualityLower = qualityLabel ? qualityLabel.toLowerCase() : null;
 
   const expectedMove = mainMove(nodeBefore);
   const baseExplorationNote = `Estás a explorar fora do repertório ${tree.title}. O treinador continua a analisar as tuas jogadas, mas já não é a linha estudada.`;
@@ -414,6 +412,13 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
         lossCp > 0 && quality !== 'excellent' ? ` Perda de ${(lossCp / 100).toFixed(2)} pontos de peão.` : ''
       }`
     : 'O Stockfish não está disponível: esta explicação é orientação estratégica do repertório, não uma avaliação do motor.';
+  const betterNote =
+    betterMoveIsOther && betterMove ? ` A melhor jogada era ${betterMove.san}.` : '';
+  const outsideEvaluation = verified
+    ? qualityLower
+      ? `O Stockfish avalia a tua jogada como ${qualityLower}. ${engineSentence}${betterNote}`
+      : `${engineSentence}${betterNote}`
+    : 'Sem avaliação do motor, não posso dizer se a jogada é boa ou má.';
 
   // --- Porque funciona ou falha ---
   let why: string;
@@ -426,19 +431,17 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     why = `É uma alternativa do repertório ${tree.title}, não um erro automático. ${factSentence} ${alternative.note}`.trim();
     if (verified) why += ` ${engineSentence}`;
   } else if (status === 'tactical-blunder') {
-    why = `Esta jogada tem uma consequência tática direta. ${factSentence} ${engineSentence}${
+    why = `Esta jogada tem uma consequência tática direta e o Stockfish classifica-a como ${qualityLower ?? 'erro'}. ${factSentence} ${engineSentence}${
       betterMove ? ` O Stockfish prefere ${betterMove.san}.` : ''
     }`.trim();
   } else if (status === 'strategic-mistake') {
     const reason = commonMistake?.reason ?? `A linha estudada prevê ${expectedMove?.san ?? 'outra jogada'}.`;
-    why = `${factSentence} ${reason}${verified ? ` ${engineSentence}` : ''}`.trim();
+    why = `${factSentence} ${reason} ${outsideEvaluation}`.trim();
   } else if (nodeBefore) {
-    why = `Esta jogada é legal, mas está fora do repertório que estamos a estudar. ${factSentence}${
-      verified ? ` ${engineSentence}` : ' Sem avaliação do motor, classifico-a como jogável fora da linha estudada.'
-    }`.trim();
+    why = `Esta jogada é legal, mas está fora do repertório que estamos a estudar. ${factSentence} ${outsideEvaluation}`.trim();
   } else {
     const prefix = wasExploring ? `Continuas fora da linha estudada do ${tree.title}. ` : '';
-    why = `${prefix}${factSentence} ${engineSentence}${betterMoveIsOther ? ` O Stockfish prefere ${betterMove!.san}.` : ''}`.trim();
+    why = `${prefix}${factSentence} ${outsideEvaluation}`.trim();
   }
 
   // --- Objetivo estratégico ---
@@ -516,7 +519,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
         : status === 'strategic-mistake'
           ? commonMistake?.reason ?? `A jogada não é um erro tático imediato, mas afasta-te do plano estudado: ${nodeBefore.objective}`
           : verified
-            ? `A jogada é jogável, mas não pertence à linha estudada. O adversário pode agora sair do tema do módulo.`
+            ? quality && (quality === 'inaccuracy' || quality === 'mistake' || quality === 'blunder')
+              ? `A jogada não pertence à linha estudada e o Stockfish classifica-a como ${qualityLower}. ${engineSentence}${betterNote}`
+              : `A jogada é jogável e o Stockfish não encontra uma perda relevante, mas não pertence à linha estudada. O adversário pode agora sair do tema do módulo.`
             : `A jogada é legal, mas não pertence à linha estudada. Sem motor, não classifico a qualidade tática; a referência do plano deste módulo perde-se.`;
     deviation = {
       detected: true,
@@ -620,10 +625,23 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     quick = middleGameLesson
       ? 'A tua jogada não é a resposta certa do exercício.'
       : `A tua jogada fica fora da linha estudada do ${tree.title}.`;
+    if (verified && qualityLower) {
+      quick += ` O Stockfish classifica-a como ${qualityLower}${
+        lossCp > 0 && quality !== 'excellent' ? ` (perda de ${(lossCp / 100).toFixed(2)} pontos de peão)` : ''
+      }.${betterNote}`;
+    } else if (!verified) {
+      quick += ' Sem avaliação do Stockfish, não há classificação tática.';
+    }
   } else {
     const phaseNote = openingComplete ? 'A linha teórica terminou; agora é meio-jogo. ' : '';
     const exploreNote = wasExploring ? 'Fora da linha estudada. ' : '';
-    quick = [`${phaseNote}${exploreNote}${factSentence}`, next].filter(Boolean).join(' ');
+    const evalNote =
+      verified && qualityLower
+        ? `O Stockfish classifica a jogada como ${qualityLower}.${betterNote}`
+        : !verified
+          ? 'Sem avaliação do Stockfish, não há classificação tática.'
+          : '';
+    quick = [`${phaseNote}${exploreNote}${factSentence}`, evalNote, next].filter(Boolean).join(' ');
   }
 
   const detailed = [why, `Objetivo: ${purpose}`, `A seguir: ${next}`, watch ? `Atenção: ${watch}` : '']

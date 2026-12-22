@@ -1,7 +1,7 @@
 import type { LessonModule } from '../types';
 
 /**
- * Currículo da Slav Defense (4 módulos).
+ * Currículo completo da Slav Defense (9 módulos).
  * O utilizador joga com as pretas contra 1.d4.
  */
 export const SLAV_MODULES: LessonModule[] = [
@@ -38,6 +38,34 @@ export const SLAV_MODULES: LessonModule[] = [
     number: 5,
     title: 'Treino de meio-jogo após a Slav',
     summary: 'Posições reais da Slav com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
+  {
+    id: 'slav-m6',
+    number: 6,
+    title: 'Slav: gambito Geller (5.e4)',
+    summary: 'Contra o gambito Geller, as pretas aceitam o desafio com ...b5, ...e6 e ...Nbd7, devolvendo o peão no momento certo para completar o desenvolvimento.',
+    status: 'available',
+  },
+  {
+    id: 'slav-m7',
+    number: 7,
+    title: 'Slav: variante 6.Ne5 (gambito Slav)',
+    summary: 'Com ...Bf5, ...e6 e ...Bb4, as pretas respondem a 6.Ne5 com desenvolvimento rápido, roque curto e a quebra ...c5.',
+    status: 'available',
+  },
+  {
+    id: 'slav-m8',
+    number: 8,
+    title: 'Slav lenta: 4.e3 e ...Bf5',
+    summary: 'Contra o desenvolvimento calmo 4.e3, as pretas saem com ...Bf5 antes de ...e6, trocam em d5 e completam o desenvolvimento sem debilidades.',
+    status: 'available',
+  },
+  {
+    id: 'slav-m9',
+    number: 9,
+    title: 'Slav de troca com ...Bf5',
+    summary: 'Na Slav de troca, ...Bf5 sai antes de ...e6 e o bispo de f8 procura ...Bb4, neutralizando o centro branco.',
     status: 'available',
   },
 ];

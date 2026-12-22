@@ -22,10 +22,10 @@ describe('OpeningLinesPanel', () => {
     renderPanel('london', line.moves.slice(0, 1).map((san) => ({ san })));
 
     expect(screen.getByText('Linhas da abertura')).toBeInTheDocument();
-    expect(screen.getByText('5 situações')).toBeInTheDocument();
+    expect(screen.getByText(`${COURSE_LINES.london.length} situações`)).toBeInTheDocument();
     expect(screen.getAllByText('Em estudo')).toHaveLength(1);
     expect(screen.queryByText('Nesta linha')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Possível')).toHaveLength(4);
+    expect(screen.getAllByText('Possível')).toHaveLength(COURSE_LINES.london.length - 1);
     expect(screen.getByText(/Treinar meio-jogo/)).toBeInTheDocument();
   });
 
@@ -33,7 +33,7 @@ describe('OpeningLinesPanel', () => {
     const line = COURSE_LINES.slav[0];
     const { unmount } = renderPanel('slav', line.moves.map((san) => ({ san })));
 
-    expect(screen.getByText('4 situações')).toBeInTheDocument();
+    expect(screen.getByText(`${COURSE_LINES.slav.length} situações`)).toBeInTheDocument();
     expect(screen.queryByText('Concluída')).not.toBeInTheDocument();
     expect(screen.getAllByText('Em estudo')).toHaveLength(1);
     unmount();

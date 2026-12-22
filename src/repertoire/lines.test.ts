@@ -9,7 +9,7 @@ describe('linhas teóricas estudadas', () => {
   it('todas as linhas são legais e aprofundam a abertura', () => {
     for (const courseId of Object.keys(COURSE_LINES) as CourseId[]) {
       const lines = COURSE_LINES[courseId];
-      expect(lines.length).toBeGreaterThanOrEqual(4);
+      expect(lines.length).toBeGreaterThanOrEqual(12);
       const ids = new Set<string>();
       for (const line of lines) {
         expect(ids.has(line.id)).toBe(false);

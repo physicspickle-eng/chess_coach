@@ -1,10 +1,11 @@
 /**
- * Conteúdo dos 4 módulos do Caro-Kann (Fase 5).
+ * Conteúdo dos 9 módulos do Caro-Kann.
  * O utilizador joga com as pretas. Cada FEN real e a jogada esperada são validados por testes com o chess.js.
  */
 import type { Lesson } from '../types';
 import { expandLessons } from '../lessonBuilder';
 import { CARO_KANN_EXPANSIONS } from './expansions';
+import { CARO_KANN_DEEP_EXPANSIONS, CARO_KANN_EXTRA_LESSONS } from './extra';
 
 const CARO_KANN_BASE_LESSONS: Lesson[] = [
   {
@@ -363,4 +364,8 @@ const CARO_KANN_BASE_LESSONS: Lesson[] = [
   },
 ];
 
-export const CARO_KANN_LESSONS: Lesson[] = expandLessons(CARO_KANN_BASE_LESSONS, CARO_KANN_EXPANSIONS);
+export const CARO_KANN_LESSONS: Lesson[] = expandLessons(
+  [...CARO_KANN_BASE_LESSONS, ...CARO_KANN_EXTRA_LESSONS],
+  CARO_KANN_EXPANSIONS,
+  CARO_KANN_DEEP_EXPANSIONS,
+);

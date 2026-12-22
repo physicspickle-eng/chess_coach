@@ -95,6 +95,12 @@ export function TeachingMessageView({
         ? 'sage'
         : 'info';
   const accent = deviation?.detected ? 'border-l-warn' : message.exploring ? 'border-l-info' : 'border-l-sage';
+  const qualityTone =
+    message.quality === 'excellent' || message.quality === 'good'
+      ? 'border-positive/25 bg-positive-soft text-positive'
+      : message.quality === 'inaccuracy'
+        ? 'border-warn/25 bg-warn-soft text-warn'
+        : 'border-danger/25 bg-danger-soft text-danger';
 
   return (
     <div className="space-y-2.5">
@@ -108,16 +114,21 @@ export function TeachingMessageView({
           >
             <p className="text-sm font-semibold text-ink">{message.title}</p>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{message.lines.quick}</p>
-            {message.isUserMove && !compact && (message.repertoireStatus === 'alternative' || message.exploring) && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {message.repertoireStatus === 'alternative' && (
-                  <span className="chip border-info/25 bg-info-soft text-info">Alternativa do repertório</span>
-                )}
-                {message.exploring && (
-                  <span className="chip border-info/25 bg-info-soft text-info">Fora do repertório</span>
-                )}
-              </div>
-            )}
+            {message.isUserMove &&
+              !compact &&
+              (Boolean(message.qualityLabel) || message.repertoireStatus === 'alternative' || message.exploring) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {message.qualityLabel && message.quality && message.quality !== 'interesting' && (
+                    <span className={`chip ${qualityTone}`}>{message.qualityLabel}</span>
+                  )}
+                  {message.repertoireStatus === 'alternative' && (
+                    <span className="chip border-info/25 bg-info-soft text-info">Alternativa do repertório</span>
+                  )}
+                  {message.exploring && (
+                    <span className="chip border-info/25 bg-info-soft text-info">Fora do repertório</span>
+                  )}
+                </div>
+              )}
           </div>
 
           {deviation?.detected && (

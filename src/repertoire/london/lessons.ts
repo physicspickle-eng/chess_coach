@@ -1,11 +1,12 @@
 /**
- * Conteúdo dos 8 módulos do London System (Fase 4).
+ * Conteúdo dos 12 módulos do London System.
  * Cada posição é um FEN real e a jogada esperada é validada por testes com o chess.js.
  */
 
 import type { Lesson, LessonStep, QuizQuestion } from '../types';
 import { expandLessons } from '../lessonBuilder';
 import { LONDON_EXPANSIONS } from './expansions';
+import { LONDON_DEEP_EXPANSIONS, LONDON_EXTRA_LESSONS } from './extra';
 
 export type { LessonStep, QuizQuestion };
 export type LondonLesson = Lesson;
@@ -601,4 +602,8 @@ const LONDON_BASE_LESSONS: LondonLesson[] = [
   },
 ];
 
-export const LONDON_LESSONS: LondonLesson[] = expandLessons(LONDON_BASE_LESSONS, LONDON_EXPANSIONS);
+export const LONDON_LESSONS: LondonLesson[] = expandLessons(
+  [...LONDON_BASE_LESSONS, ...LONDON_EXTRA_LESSONS],
+  LONDON_EXPANSIONS,
+  LONDON_DEEP_EXPANSIONS,
+);

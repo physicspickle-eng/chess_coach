@@ -3,8 +3,8 @@ import type { LessonModule, LessonModuleStatus } from '../types';
 export type { LessonModule, LessonModuleStatus };
 
 /**
- * Currículo do London System (8 módulos).
- * Fase 1: apenas o plano dos módulos. As lições interativas chegam na Fase 4.
+ * Currículo completo do London System (12 módulos).
+ * Inclui as variantes principais e módulos de treino de meio-jogo.
  */
 export const LONDON_MODULES: LessonModule[] = [
   {
@@ -69,6 +69,27 @@ export const LONDON_MODULES: LessonModule[] = [
     number: 9,
     title: 'Treino de meio-jogo após o London',
     summary: 'Posições reais da linha London com as melhores jogadas verificadas pela avaliação do Stockfish.',
+    status: 'available',
+  },
+  {
+    id: 'london-m10',
+    number: 10,
+    title: 'London contra ...Qb6: pressão em d4 e ...c5',
+    summary: 'Como responder ao ataque ...Qb6 contra d4 com Qb3, trocas favoráveis e desenvolvimento completo antes da quebra central.',
+    status: 'available',
+  },
+  {
+    id: 'london-m11',
+    number: 11,
+    title: 'London contra ...b6 e ...Bb7: sistema da dama indiana',
+    summary: 'London contra o fianchetto da ala da dama: desenvolvimento com Bd3, c4 e Bg5 para disputar o centro antes de ...c5.',
+    status: 'available',
+  },
+  {
+    id: 'london-m12',
+    number: 12,
+    title: 'London contra ...g6 e ...Nbd7: sistema índio do rei',
+    summary: 'London contra o fianchetto ...g6: como trocar o cavalo central e responder a ...e5 com calma.',
     status: 'available',
   },
 ];

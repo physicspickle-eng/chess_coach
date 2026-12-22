@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { PlayPage } from './PlayPage';
 import { SettingsProvider } from '../../hooks/useSettings';
 import type { SavedGame } from '../../types/chess';
+import { COURSE_LINES } from '../../repertoire/lines';
 
 // Armazenamento em memória para testar a integração da página sem depender do estado entre testes.
 const memory = vi.hoisted(() => ({
@@ -59,7 +60,7 @@ describe('página do tabuleiro (integração)', () => {
 
     expect(document.querySelectorAll('[data-square]')).toHaveLength(64);
     expect(screen.getByText('Linhas da abertura')).toBeInTheDocument();
-    expect(screen.getByText('5 situações')).toBeInTheDocument();
+    expect(screen.getByText(`${COURSE_LINES.london.length} situações`)).toBeInTheDocument();
     expect(screen.getByText('London clássico com ...d5 e ...e6')).toBeInTheDocument();
 
     clickSquare('e2');

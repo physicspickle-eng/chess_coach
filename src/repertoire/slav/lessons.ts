@@ -1,10 +1,11 @@
 /**
- * Conteúdo dos 4 módulos da Slav Defense (Fase 5).
+ * Conteúdo dos 9 módulos da Slav Defense.
  * O utilizador joga com as pretas. Cada FEN real e a jogada esperada são validados por testes com o chess.js.
  */
 import type { Lesson } from '../types';
 import { expandLessons } from '../lessonBuilder';
 import { SLAV_EXPANSIONS } from './expansions';
+import { SLAV_DEEP_EXPANSIONS, SLAV_EXTRA_LESSONS } from './extra';
 
 const SLAV_BASE_LESSONS: Lesson[] = [
   {
@@ -363,4 +364,8 @@ const SLAV_BASE_LESSONS: Lesson[] = [
   },
 ];
 
-export const SLAV_LESSONS: Lesson[] = expandLessons(SLAV_BASE_LESSONS, SLAV_EXPANSIONS);
+export const SLAV_LESSONS: Lesson[] = expandLessons(
+  [...SLAV_BASE_LESSONS, ...SLAV_EXTRA_LESSONS],
+  SLAV_EXPANSIONS,
+  SLAV_DEEP_EXPANSIONS,
+);
