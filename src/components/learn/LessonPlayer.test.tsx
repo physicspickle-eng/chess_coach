@@ -108,7 +108,7 @@ describe('LessonPlayer — desvio', () => {
     expect(await screen.findByText('A tua jogada: a3')).toBeInTheDocument();
     expect(screen.getByText('Fora do repertório')).toBeInTheDocument();
     expect(
-      screen.getByText(/A tua jogada fica fora da linha estudada do London System\. O Stockfish classifica-a como/),
+      screen.getByText(/A tua jogada fica fora da linha estudada do London System\. .*O Stockfish classifica-a como/),
     ).toBeInTheDocument();
     const deviationBubble = screen.getByText(/Saíste da linha London System/).closest('[role="status"]');
     expect(deviationBubble).toBeInTheDocument();

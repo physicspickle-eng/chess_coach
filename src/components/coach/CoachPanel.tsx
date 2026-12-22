@@ -176,14 +176,18 @@ export function CoachPanel({
           Como o treinador explica as jogadas?
         </summary>
         <ul className="mt-2 space-y-1 leading-relaxed">
+          <li>O que a jogada fez: desenvolve uma peça, faz o roque, ocupa o centro ou captura material.</li>
+          <li>Erro e porquê: se a jogada é imprecisa, erro ou erro grave, o treinador mostra a linha do Stockfish que ganha material, a peça que fica sem defesa e o tempo que se perde.</li>
+          <li>Desenvolvimento: peças menores que ainda estão em casa e se o rei está no centro ou em roque.</li>
+          <li>Melhor jogada: o que a jogada do Stockfish faz na posição, não só o resultado em números.</li>
           <li>Linha estudada: a jogada principal do curso.</li>
           <li>Alternativa do repertório: jogada conhecida do curso, fora da linha principal do módulo.</li>
           <li>Fora do repertório: jogada que sai da linha estudada; o Stockfish classifica-a na mesma como boa, imprecisa ou erro e explica porquê.</li>
           <li>Sugestão do Stockfish: melhor jogada do motor quando não é a tua jogada nem a do repertório.</li>
         </ul>
         <p className="mt-2 leading-relaxed">
-          O treinador dá uma explicação curta da tua jogada e indica o próximo passo. A linha do curso vem do
-          repertório. A classificação da tua jogada vem do Stockfish, mesmo fora do repertório, e corre neste dispositivo.
+          O treinador explica cada jogada com factos do tabuleiro e a avaliação real do Stockfish, que corre neste
+          dispositivo. Se o Stockfish não estiver disponível, o treinador diz que não classifica a jogada.
         </p>
       </details>
     </section>

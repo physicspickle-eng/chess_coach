@@ -8,6 +8,15 @@ import { getOpeningTree, mainMove, nodeForFen, positionKey, type OpeningNode, ty
 import type { CourseId } from '../repertoire/courses';
 import type { PlayedMove, RepertoireRecognition } from './openingRecognition';
 import type { CoachMemory } from '../storage/coachMemoryRepository';
+import {
+  attackedTargets,
+  capitalizeSentence,
+  describeMove,
+  developmentState,
+  fenAfterMove,
+  loosePieces,
+  materialEvidence,
+} from './insights';
 
 // ---------------------------------------------------------------------------
 // Tipos públicos do Teaching Engine
@@ -397,6 +406,70 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   const qualityLabel = quality ? TEACHING_QUALITY_LABELS[quality] : null;
   const qualityLower = qualityLabel ? qualityLabel.toLowerCase() : null;
 
+  // --- Factos da posição depois da jogada ---
+  const fenAfter =
+    fenAfterMove(input.fenBefore, { from: input.from, to: input.to, promotion: input.promotion }) ?? input.fenBefore;
+  const playedEffect = describeMove(
+    input.fenBefore,
+    { from: input.from, to: input.to, promotion: input.promotion, san: facts.san },
+    input.mover,
+  );
+  const playedSentence = playedEffect ? `${capitalizeSentence(playedEffect.text)}.` : describeFacts(facts, input.mover);
+  const devAfter = developmentState(fenAfter, input.mover);
+  const devSentence = devAfter ? `Desenvolvimento: ${devAfter.sentence}.` : '';
+  const material = verified && after ? materialEvidence(fenAfter, after.pv, input.mover) : null;
+  const bestEffect =
+    betterMoveIsOther && betterMove
+      ? describeMove(
+          input.fenBefore,
+          { from: betterMove.from, to: betterMove.to, san: betterMove.san },
+          input.mover,
+        )
+      : null;
+  const bestFen = betterMoveIsOther && betterMove ? fenAfterMove(input.fenBefore, betterMove) : null;
+  const bestTargets = bestFen ? attackedTargets(bestFen, input.mover) : [];
+  const betterSentence =
+    betterMoveIsOther && betterMove
+      ? `A melhor jogada era ${betterMove.san}${bestEffect ? `, que ${bestEffect.text}` : ''}${
+          bestTargets.length > 0 ? `, e ameaça ${bestTargets[0]}` : ''
+        }.`
+      : '';
+
+  const isBadMove = quality === 'inaccuracy' || quality === 'mistake' || quality === 'blunder';
+  let errorReason = '';
+  if (isBadMove) {
+    const bits: string[] = [];
+    if (material && material.loss >= 1) {
+      const captureText = material.captured ? ` e ganha ${material.captured}` : '';
+      bits.push(
+        `Depois da tua jogada, o adversário joga ${material.prefix}${captureText}: ficas a perder ${
+          material.loss
+        } ${material.loss === 1 ? 'ponto' : 'pontos'} de material.`,
+      );
+    } else {
+      const loose = loosePieces(fenAfter, input.mover);
+      if (loose.length > 0) bits.push(`Deixa ${loose[0]}.`);
+    }
+    if (playedEffect && playedEffect.retreat && !playedEffect.capture) {
+      bits.push('A jogada não ganha nada em troca e gasta um tempo.');
+    } else if (
+      playedEffect &&
+      !playedEffect.develops &&
+      !playedEffect.castle &&
+      !playedEffect.central &&
+      !playedEffect.capture &&
+      !playedEffect.retreat &&
+      devAfter &&
+      devAfter.undeveloped.length > 0
+    ) {
+      bits.push('A jogada também não desenvolve nenhuma peça.');
+    }
+    if (bits.length === 0) {
+      bits.push(`A posição piora ${(lossCp / 100).toFixed(2)} pontos de peão face à melhor jogada.`);
+    }
+    errorReason = bits.join(' ');
+  }
+
   const expectedMove = mainMove(nodeBefore);
   const baseExplorationNote = `Estás a explorar fora do repertório ${tree.title}. O treinador continua a analisar as tuas jogadas, mas já não é a linha estudada.`;
   const explorationNote = isDeviation
@@ -406,43 +479,45 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
       : null;
 
   // --- Consequência real da jogada ---
-  const factSentence = describeFacts(facts, input.mover);
   const engineSentence = verified
     ? `Resultado no Stockfish (brancas): antes ${formatEval(beforeWhite)}, depois ${formatEval(afterWhite)}.${
         lossCp > 0 && quality !== 'excellent' ? ` Perda de ${(lossCp / 100).toFixed(2)} pontos de peão.` : ''
       }`
     : 'O Stockfish não está disponível: esta explicação é orientação estratégica do repertório, não uma avaliação do motor.';
-  const betterNote =
-    betterMoveIsOther && betterMove ? ` A melhor jogada era ${betterMove.san}.` : '';
+  const betterNote = betterSentence ? ` ${betterSentence}` : '';
   const outsideEvaluation = verified
-    ? qualityLower
-      ? `O Stockfish avalia a tua jogada como ${qualityLower}. ${engineSentence}${betterNote}`
-      : `${engineSentence}${betterNote}`
+    ? [
+        qualityLower ? `O Stockfish avalia a tua jogada como ${qualityLower}.` : '',
+        isBadMove ? errorReason : '',
+        engineSentence,
+        betterSentence,
+      ]
+        .filter(Boolean)
+        .join(' ')
     : 'Sem avaliação do motor, não posso dizer se a jogada é boa ou má.';
 
   // --- Porque funciona ou falha ---
   let why: string;
   if (mainline) {
     why = middleGameLesson
-      ? `Resposta certa do exercício: ${mainline.san}. ${factSentence} ${mainline.note}`.trim()
-      : `Segue a linha ${tree.title} que estamos a estudar: ${mainline.san} está na linha estudada. ${factSentence} ${mainline.note}`.trim();
+      ? `Resposta certa do exercício: ${mainline.san}. ${playedSentence} ${mainline.note}`.trim()
+      : `Segue a linha ${tree.title} que estamos a estudar: ${mainline.san} está na linha estudada. ${playedSentence} ${mainline.note}`.trim();
     if (verified && engineQuality === 'best') why += ' O Stockfish também escolhe esta jogada.';
   } else if (alternative) {
-    why = `É uma alternativa do repertório ${tree.title}, não um erro automático. ${factSentence} ${alternative.note}`.trim();
+    why = `É uma alternativa do repertório ${tree.title}, não um erro automático. ${playedSentence} ${alternative.note}`.trim();
     if (verified) why += ` ${engineSentence}`;
   } else if (status === 'tactical-blunder') {
-    why = `Esta jogada tem uma consequência tática direta e o Stockfish classifica-a como ${qualityLower ?? 'erro'}. ${factSentence} ${engineSentence}${
-      betterMove ? ` O Stockfish prefere ${betterMove.san}.` : ''
-    }`.trim();
+    why = `Esta jogada tem uma consequência tática direta e o Stockfish classifica-a como ${qualityLower ?? 'erro'}. ${playedSentence} ${errorReason} ${engineSentence}${betterNote}`.trim();
   } else if (status === 'strategic-mistake') {
     const reason = commonMistake?.reason ?? `A linha estudada prevê ${expectedMove?.san ?? 'outra jogada'}.`;
-    why = `${factSentence} ${reason} ${outsideEvaluation}`.trim();
+    why = `${playedSentence} ${reason} ${outsideEvaluation}`.trim();
   } else if (nodeBefore) {
-    why = `Esta jogada é legal, mas está fora do repertório que estamos a estudar. ${factSentence} ${outsideEvaluation}`.trim();
+    why = `Esta jogada é legal, mas está fora do repertório que estamos a estudar. ${playedSentence} ${outsideEvaluation}`.trim();
   } else {
     const prefix = wasExploring ? `Continuas fora da linha estudada do ${tree.title}. ` : '';
-    why = `${prefix}${factSentence} ${outsideEvaluation}`.trim();
+    why = `${prefix}${playedSentence} ${outsideEvaluation}`.trim();
   }
+  if (devSentence) why += ` ${devSentence}`;
 
   // --- Objetivo estratégico ---
   let purpose: string;
@@ -481,18 +556,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   // --- O que vigiar ---
   let watch: string | null = null;
   if (verified && after?.pv && after.pv.length > 0) {
-    const replySan = pvToSan(
-      (() => {
-        try {
-          const chess = new Chess(input.fenBefore);
-          chess.move({ from: input.from, to: input.to, promotion: input.promotion });
-          return chess.fen();
-        } catch {
-          return input.fenBefore;
-        }
-      })(),
-      after.pv,
-    )[0];
+    const replySan = pvToSan(fenAfter, after.pv)[0];
     if (replySan) watch = `O adversário pode responder ${replySan}.`;
   }
   if (!watch && mainline?.reply) watch = `Atenção à resposta esperada do adversário: ${mainline.reply.san}.`;
@@ -596,7 +660,11 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
     } else if (betterMove && quality && quality !== 'excellent') {
       alt = {
         san: betterMove.san,
-        reason: verified ? 'Melhor avaliação para esta posição.' : 'Jogada sugerida pela análise.',
+        reason: bestEffect
+          ? `${capitalizeSentence(bestEffect.text)}.`
+          : verified
+            ? 'Melhor avaliação para esta posição.'
+            : 'Jogada sugerida pela análise.',
         from: betterMove.from,
         to: betterMove.to,
       };
@@ -606,42 +674,67 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   let quick: string;
   if (mainline) {
     if (middleGameLesson) {
-      quick = [`Resposta certa do exercício: ${input.san}.`, mainline.note].filter(Boolean).join(' ');
+      quick = [`Resposta certa do exercício: ${input.san}.`, playedSentence, mainline.note, devSentence]
+        .filter(Boolean)
+        .join(' ');
     } else {
       const nextStep = nextExpected
         ? `A seguir na linha estudada: ${nextExpected.san}${
             mainline.reply ? `, se o adversário jogar ${mainline.reply.san}` : ''
           } — ${nextNode?.objective || nextExpected.note}`
         : next;
-      quick = [`Segue a linha estudada do ${tree.title}: ${input.san}.`, mainline.note, nextStep]
+      quick = [`Segue a linha estudada do ${tree.title}: ${input.san}.`, playedSentence, mainline.note, nextStep]
         .filter(Boolean)
         .join(' ');
     }
   } else if (alternative) {
-    quick = [`${input.san} é uma alternativa do repertório ${tree.title}.`, alternative.note]
+    quick = [
+      `${input.san} é uma alternativa do repertório ${tree.title}.`,
+      playedSentence,
+      alternative.note,
+    ]
       .filter(Boolean)
       .join(' ');
   } else if (deviation) {
     quick = middleGameLesson
       ? 'A tua jogada não é a resposta certa do exercício.'
       : `A tua jogada fica fora da linha estudada do ${tree.title}.`;
-    if (verified && qualityLower) {
-      quick += ` O Stockfish classifica-a como ${qualityLower}${
-        lossCp > 0 && quality !== 'excellent' ? ` (perda de ${(lossCp / 100).toFixed(2)} pontos de peão)` : ''
-      }.${betterNote}`;
-    } else if (!verified) {
-      quick += ' Sem avaliação do Stockfish, não há classificação tática.';
+    if (isBadMove) {
+      if (verified && qualityLower) {
+        quick += ` O Stockfish classifica-a como ${qualityLower}.`;
+        if (errorReason) quick += ` ${errorReason}`;
+        if (betterSentence) quick += ` ${betterSentence}`;
+      } else if (!verified) {
+        quick += ' Sem avaliação do Stockfish, não há classificação tática.';
+      }
+      if (devSentence) quick += ` ${devSentence}`;
+    } else {
+      quick += ` ${playedSentence}`;
+      if (verified && qualityLower) {
+        quick += ` O Stockfish classifica-a como ${qualityLower}.`;
+      } else if (!verified) {
+        quick += ' Sem avaliação do Stockfish, não há classificação tática.';
+      }
+      if (devSentence) quick += ` ${devSentence}`;
     }
   } else {
     const phaseNote = openingComplete ? 'A linha teórica terminou; agora é meio-jogo. ' : '';
     const exploreNote = wasExploring ? 'Fora da linha estudada. ' : '';
     const evalNote =
       verified && qualityLower
-        ? `O Stockfish classifica a jogada como ${qualityLower}.${betterNote}`
+        ? [
+            `O Stockfish classifica a jogada como ${qualityLower}.`,
+            isBadMove ? errorReason : '',
+            isBadMove ? betterSentence : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
         : !verified
           ? 'Sem avaliação do Stockfish, não há classificação tática.'
           : '';
-    quick = [`${phaseNote}${exploreNote}${factSentence}`, evalNote, next].filter(Boolean).join(' ');
+    quick = [`${phaseNote}${exploreNote}${isBadMove ? '' : playedSentence}`, evalNote, devSentence, next]
+      .filter(Boolean)
+      .join(' ');
   }
 
   const detailed = [why, `Objetivo: ${purpose}`, `A seguir: ${next}`, watch ? `Atenção: ${watch}` : '']
