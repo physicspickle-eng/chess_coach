@@ -173,7 +173,7 @@ export const TACTIC_CATEGORIES = [
   { name: 'Promoção', description: 'Levar um peão à promoção com vantagem.' },
   { name: 'Combinações', description: 'Sequências forçadas que ganham material ou vantagem decisiva.' },
   { name: 'Lances intermédios', description: 'Um lance forçado entre duas ameaças.' },
-  { name: 'Combinações posicionais', description: 'Sequências que melhoram a estrutura ou criam fraquezas duradouras.' },
+  { name: 'Combinações posicionais', description: 'Lances calmos que criam uma ameaça difícil de ver.' },
 ] as const;
 
 export const TACTIC_EXERCISES: TacticExercise[] = [...LOCAL_EXERCISES, ...LICHESS_PUZZLES];

@@ -6,10 +6,12 @@ import { findCourse, lessonHref, type CourseId } from '../../repertoire/courses'
 type OpeningLinesPanelProps = {
   courseId: CourseId;
   moves: readonly { san: string }[];
+  /** A linha teórica já terminou e o jogo está em meio-jogo. */
+  openingComplete?: boolean;
 };
 
 /** Mostra as situações estudadas da abertura e acompanha a linha ativa durante o jogo. */
-export function OpeningLinesPanel({ courseId, moves }: OpeningLinesPanelProps) {
+export function OpeningLinesPanel({ courseId, moves, openingComplete = false }: OpeningLinesPanelProps) {
   const course = findCourse(courseId);
   const lines = COURSE_LINES[courseId] ?? [];
   const match = matchOpeningLines(courseId, moves);
@@ -33,9 +35,9 @@ export function OpeningLinesPanel({ courseId, moves }: OpeningLinesPanelProps) {
 
       <ul className="mt-3 space-y-3">
         {lines.map((line) => {
-          const completed = match.completedLines.some((item) => item.id === line.id);
+          const completed = openingComplete && match.completedLines.some((item) => item.id === line.id);
           const active = match.activeLines.some((item) => item.line.id === line.id);
-          const current = match.currentLine?.id === line.id;
+          const current = match.currentLine?.id === line.id && !completed;
           return (
             <li
               key={line.id}
@@ -54,7 +56,7 @@ export function OpeningLinesPanel({ courseId, moves }: OpeningLinesPanelProps) {
                 ) : current ? (
                   <span className="chip border-sage/30 bg-sage/12 text-sage">Em estudo</span>
                 ) : active ? (
-                  <span className="chip border-info/25 bg-info-soft text-info">Nesta linha</span>
+                  <span className="chip border-info/25 bg-info-soft text-info">Possível</span>
                 ) : null}
               </div>
               <p className="mt-1 text-xs leading-relaxed text-ink-muted">{line.summary}</p>

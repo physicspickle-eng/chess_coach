@@ -36,9 +36,10 @@ describe('exercícios táticos', () => {
     }
   });
 
-  it('os puzzles da Lichess indicam a fonte e o rating reais', () => {
+  it('o conjunto tem 200 exercícios, com puzzles reais da Lichess', () => {
+    expect(TACTIC_EXERCISES).toHaveLength(200);
     const lichess = TACTIC_EXERCISES.filter((exercise) => exercise.id.startsWith('lichess-'));
-    expect(lichess.length).toBeGreaterThanOrEqual(30);
+    expect(lichess).toHaveLength(193);
     for (const exercise of lichess) {
       expect(exercise.source?.name).toContain('Lichess');
       expect(exercise.source?.url).toMatch(/^https:\/\/lichess\.org\/training\//);

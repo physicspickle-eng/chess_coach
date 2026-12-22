@@ -494,6 +494,28 @@ describe('TEST 11 — adversário sai da linha estudada', () => {
   });
 });
 
+describe('TEST 12b — exercício de meio-jogo', () => {
+  it('confirma a resposta certa sem falar em linha estudada da abertura', () => {
+    const beforeFen = 'r1bq1rk1/p4ppp/1pnbpn2/2pp4/3P4/2PBPNB1/PP1N1PPP/R2QK2R w KQ - 0 9';
+    const played = play(beforeFen, 'e4');
+    const message = teachUserMove(
+      userInput({
+        fenBefore: beforeFen,
+        san: played.san,
+        from: played.from,
+        to: played.to,
+        lessonMode: 'middlegame',
+      }),
+    );
+    expect(message).not.toBeNull();
+    expect(message!.repertoireStatus).toBe('mainline');
+    expect(message!.lines.quick).toContain('Resposta certa do exercício: e4.');
+    expect(message!.lines.quick).toContain('quebra central');
+    expect(message!.lines.quick).not.toMatch(/linha estudada/i);
+    expect(message!.lines.quick).not.toContain('A seguir na linha estudada');
+  });
+});
+
 describe('TEST 12 — fim da linha teórica e transição para meio-jogo', () => {
   it('reconhece o fim da linha estudada e continua o coaching como jogo normal', () => {
     const line = COURSE_LINES.london[0];

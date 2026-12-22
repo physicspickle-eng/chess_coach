@@ -38,6 +38,7 @@ type LessonPlayerProps = {
 };
 
 const LESSON_DEPTH = 10;
+const MIDDLEGAME_LESSON_IDS = new Set(['london-m9', 'caro-kann-m5', 'slav-m5']);
 /** Tempo para ler a confirmação rápida antes de avançar automaticamente. */
 const AUTO_ADVANCE_MS = 3600;
 const REPLAY_REPLY_MS = 700;
@@ -55,6 +56,7 @@ export function LessonPlayer({
   onNextLesson,
 }: LessonPlayerProps) {
   const sideLabel = lesson.side === 'w' ? 'brancas' : 'pretas';
+  const lessonMode = MIDDLEGAME_LESSON_IDS.has(lesson.id) ? 'middlegame' : 'opening';
   const { analyze } = useEngine();
   const { memory, update: updateMemory } = useCoachMemory({ reactive: false });
   const tree = useMemo(() => getOpeningTree(courseId), [courseId]);
@@ -226,6 +228,7 @@ export function LessonPlayer({
             before: beforeAnalysis,
             after: afterAnalysis,
             memory: memorySnapshot,
+            lessonMode,
           });
           setAnalyzing(false);
           setMessage(built);
@@ -315,12 +318,13 @@ export function LessonPlayer({
             before: beforeAnalysis,
             after: afterAnalysis,
             memory: memorySnapshot,
+            lessonMode,
           });
           setAnalyzing(false);
           setMessage(built);
         });
     },
-    [step, stepIndex, lesson, courseId, edge, tree, analyze, schedule, startStep, goToQuiz, runPending, updateMemory],
+    [step, stepIndex, lesson, courseId, edge, tree, analyze, schedule, startStep, goToQuiz, runPending, updateMemory, lessonMode],
   );
 
   const tryPlayMove = useCallback(

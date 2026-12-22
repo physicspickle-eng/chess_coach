@@ -16,8 +16,7 @@ vi.mock('../../hooks/useCoachMemory', () => ({
   useCoachMemory: () => ({ memory: null, loaded: true, update: mocks.updateMemory }),
 }));
 
-function renderLesson() {
-  const lesson = LONDON_LESSONS[0];
+function renderLesson(lesson = LONDON_LESSONS[0]) {
   render(
     <LessonPlayer
       courseId="london"
@@ -34,10 +33,10 @@ function renderLesson() {
   return lesson;
 }
 
-async function openPositions() {
-  renderLesson();
+async function openPositions(lesson = LONDON_LESSONS[0]) {
+  renderLesson(lesson);
   fireEvent.click(screen.getByRole('button', { name: /Começar as posições/ }));
-  await screen.findByText('Posição 1 de 5');
+  await screen.findByText(`Posição 1 de ${lesson.steps.length}`);
 }
 
 function clickSquare(square: string) {
@@ -182,5 +181,18 @@ describe('LessonPlayer — exploração', () => {
     playMove('d2', 'd4');
     expect(await screen.findByText('A tua jogada: d4')).toBeInTheDocument();
     expect(screen.getByText(/Posição resolvida/)).toBeInTheDocument();
+  });
+});
+
+describe('LessonPlayer — módulo de meio-jogo', () => {
+  it('não chama linha estudada à resposta do exercício de meio-jogo', async () => {
+    await openPositions(LONDON_LESSONS[8]);
+
+    playMove('e3', 'e4');
+
+    expect(await screen.findByText('A tua jogada: e4')).toBeInTheDocument();
+    expect(screen.getByText(/Resposta certa do exercício: e4/)).toBeInTheDocument();
+    expect(screen.queryByText(/Segue a linha estudada/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A seguir na linha estudada/)).not.toBeInTheDocument();
   });
 });

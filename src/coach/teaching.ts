@@ -133,6 +133,8 @@ export type TeachUserMoveInput = {
   /** Reconhecimento do histórico (opcional). Sem ele, avalia só a posição atual. */
   recognition?: RepertoireRecognition | null;
   memory?: CoachMemory | null;
+  /** Em exercícios de meio-jogo, a mensagem não fala em linha estudada da abertura. */
+  lessonMode?: 'opening' | 'middlegame';
 };
 
 export type TeachOpponentMoveInput = {
@@ -349,6 +351,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   if (!facts) return null;
 
   const openingComplete = input.recognition?.openingComplete ?? false;
+  const middleGameLesson = input.lessonMode === 'middlegame';
   const theoryNode = nodeForFen(tree, input.fenBefore);
   // Depois de a linha teórica terminar, o treinador passa a explicar como meio-jogo normal.
   const nodeBefore = openingComplete ? null : theoryNode;
@@ -415,7 +418,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   // --- Porque funciona ou falha ---
   let why: string;
   if (mainline) {
-    why = `Segue a linha ${tree.title} que estamos a estudar: ${mainline.san} está na linha estudada. ${factSentence} ${mainline.note}`.trim();
+    why = middleGameLesson
+      ? `Resposta certa do exercício: ${mainline.san}. ${factSentence} ${mainline.note}`.trim()
+      : `Segue a linha ${tree.title} que estamos a estudar: ${mainline.san} está na linha estudada. ${factSentence} ${mainline.note}`.trim();
     if (verified && engineQuality === 'best') why += ' O Stockfish também escolhe esta jogada.';
   } else if (alternative) {
     why = `É uma alternativa do repertório ${tree.title}, não um erro automático. ${factSentence} ${alternative.note}`.trim();
@@ -454,7 +459,9 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   const nextExpected = mainMove(nextNode);
   let next: string;
   if (mainline) {
-    if (nextExpected) {
+    if (middleGameLesson) {
+      next = 'Este exercício está concluído. O módulo continua com a próxima posição ou o teste.';
+    } else if (nextExpected) {
       next = `Próximo objetivo: ${nextExpected.note || nextNode?.objective || `continua com ${nextExpected.san}`} A jogada da linha é ${nextExpected.san}.`;
       if (mainline.reply) next += ` Conta com a resposta do adversário ${mainline.reply.san}.`;
     } else {
@@ -491,6 +498,7 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
   // --- Desvio do repertório ---
   let deviation: TeachingDeviation | null = null;
   if (isDeviation && nodeBefore) {
+    const expectedNote = expectedMove ? expectedMove.note || nodeBefore.objective : null;
     const expectedLegal =
       expectedMove !== null &&
       (() => {
@@ -522,13 +530,17 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
               promotion: expectedMove.promotion,
             }
           : null,
-      message: `Saíste da linha ${tree.title} que estamos a estudar.`,
-      cause: `${input.san} não pertence à linha estudada a partir desta posição.`,
+      message: middleGameLesson
+        ? 'Esta jogada não é a resposta certa do exercício.'
+        : `Saíste da linha ${tree.title} que estamos a estudar.`,
+      cause: middleGameLesson
+        ? `${input.san} não é a jogada esperada desta posição de meio-jogo.`
+        : `${input.san} não pertence à linha estudada a partir desta posição.`,
       preferred: expectedMove
         ? expectedMove.note || nodeBefore.objective
         : 'Esta posição não tem jogada principal definida no repertório.',
       consequence,
-      expectedNote: expectedMove ? expectedMove.note || nodeBefore.objective : null,
+      expectedNote,
       canReturn: expectedLegal,
       explorationNote: baseExplorationNote,
     };
@@ -588,20 +600,26 @@ export function teachUserMove(input: TeachUserMoveInput): TeachingMessage | null
 
   let quick: string;
   if (mainline) {
-    const nextStep = nextExpected
-      ? `A seguir na linha estudada: ${nextExpected.san}${
-          mainline.reply ? `, se o adversário jogar ${mainline.reply.san}` : ''
-        } — ${nextNode?.objective || nextExpected.note}`
-      : next;
-    quick = [`Segue a linha estudada do ${tree.title}: ${input.san}.`, mainline.note, nextStep]
-      .filter(Boolean)
-      .join(' ');
+    if (middleGameLesson) {
+      quick = [`Resposta certa do exercício: ${input.san}.`, mainline.note].filter(Boolean).join(' ');
+    } else {
+      const nextStep = nextExpected
+        ? `A seguir na linha estudada: ${nextExpected.san}${
+            mainline.reply ? `, se o adversário jogar ${mainline.reply.san}` : ''
+          } — ${nextNode?.objective || nextExpected.note}`
+        : next;
+      quick = [`Segue a linha estudada do ${tree.title}: ${input.san}.`, mainline.note, nextStep]
+        .filter(Boolean)
+        .join(' ');
+    }
   } else if (alternative) {
     quick = [`${input.san} é uma alternativa do repertório ${tree.title}.`, alternative.note]
       .filter(Boolean)
       .join(' ');
   } else if (deviation) {
-    quick = `A tua jogada fica fora da linha estudada do ${tree.title}.`;
+    quick = middleGameLesson
+      ? 'A tua jogada não é a resposta certa do exercício.'
+      : `A tua jogada fica fora da linha estudada do ${tree.title}.`;
   } else {
     const phaseNote = openingComplete ? 'A linha teórica terminou; agora é meio-jogo. ' : '';
     const exploreNote = wasExploring ? 'Fora da linha estudada. ' : '';

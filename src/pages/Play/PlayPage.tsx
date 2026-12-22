@@ -400,7 +400,7 @@ export function PlayPage() {
             recommended={activeReturnHint ? { san: activeReturnHint.san, reason: activeReturnHint.reason } : null}
           />
 
-          <OpeningLinesPanel courseId={courseId} moves={state.moves} />
+          <OpeningLinesPanel courseId={courseId} moves={state.moves} openingComplete={coach.openingComplete} />
 
           <GameSetupPanel
             mode={state.mode}
